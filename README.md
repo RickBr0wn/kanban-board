@@ -28,6 +28,18 @@ See [REQUIREMENTS.md](./REQUIREMENTS.md) for the full feature roadmap and design
 - Node.js 18+ (20+ recommended)
 - npm, yarn, pnpm, or bun
 
+### Database Setup
+
+The app stores its data in [Supabase](https://supabase.com). The tables and security rules live in `supabase/migrations/`, so you can rebuild the database from scratch.
+
+1. Create a Supabase project.
+2. Open **SQL Editor** in the dashboard, paste in each file from `supabase/migrations/` in filename order, and run it.
+3. Copy `sample.env` to `.env.local` and fill in your project's URL and publishable key.
+
+If you use the [Supabase CLI](https://supabase.com/docs/guides/cli), `supabase link` followed by `supabase db push` does step 2 for you.
+
+The migrations cover tables and security rules only. Sign-in settings are not stored in the database, so set them up by hand in the dashboard under **Authentication**: enable the GitHub and Google providers with their client IDs and secrets, and add your site's URL to the allowed redirect URLs.
+
 ### Installation & Development
 
 ```bash
