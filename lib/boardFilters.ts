@@ -13,9 +13,17 @@ export function hasActiveFilters(filters: BoardFilters) {
 }
 
 /**
+ * Whether `text` contains the search query, ignoring case. An empty query
+ * matches nothing, so the card face highlights nothing when not searching.
+ */
+export function matchesQuery(text: string | undefined, query: string): boolean {
+  return query !== '' && (text?.toLowerCase().includes(query.toLowerCase()) ?? false)
+}
+
+/**
  * Returns a copy of the board showing only the cards that match.
  *
- * - Text matches the title or description, ignoring case.
+ * - Text matches the title, the description or any checklist item, ignoring case.
  * - Labels: a card matches if it has ANY of the chosen labels.
  * - Priorities: a card matches if its priority is one of the chosen ones.
  * - A card must pass all three. An empty filter lets everything through.
@@ -24,7 +32,7 @@ export function hasActiveFilters(filters: BoardFilters) {
  */
 export function filterBoard(board: Board, filters: BoardFilters): Board {
   if (!hasActiveFilters(filters)) return board
-  const q = filters.query.toLowerCase()
+  const q = filters.query
 
   return {
     ...board,
@@ -32,7 +40,10 @@ export function filterBoard(board: Board, filters: BoardFilters): Board {
       ...col,
       cards: col.cards.filter((card) => {
         const matchesText =
-          !q || card.title.toLowerCase().includes(q) || (card.description?.toLowerCase().includes(q) ?? false)
+          !q ||
+          matchesQuery(card.title, q) ||
+          matchesQuery(card.description, q) ||
+          (card.checklist?.some((item) => matchesQuery(item.text, q)) ?? false)
         const matchesLabel =
           filters.labels.length === 0 || filters.labels.some((l) => card.labels?.includes(l))
         const matchesPriority =

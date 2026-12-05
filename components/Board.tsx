@@ -206,6 +206,7 @@ export function KanbanBoard() {
                   column={column}
                   // The real count: while searching, `column` only holds matching cards.
                   totalCards={activeBoard?.columns.find((c) => c.id === column.id)?.cards.length ?? column.cards.length}
+                  searchQuery={filters.query}
                 />
               ))}
             </SortableContext>

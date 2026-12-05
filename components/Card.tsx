@@ -8,6 +8,7 @@ import type { Card } from '@/lib/data'
 import { DUE_DATE_BADGE, LABEL_BG, PRIORITY_BADGE } from '@/lib/colors'
 import { getDueDateStatus } from '@/lib/dueDate'
 import { checklistProgress, toggleItem } from '@/lib/checklist'
+import { matchesQuery } from '@/lib/boardFilters'
 import { CardModal } from './CardModal'
 
 /**
@@ -22,12 +23,27 @@ const stopCardEvents = {
   onKeyDown: (e: React.KeyboardEvent) => e.stopPropagation(),
 }
 
-export function KanbanCard({ card, columnDone = false }: { card: Card; columnDone?: boolean }) {
+export function KanbanCard({
+  card, columnDone = false, searchQuery = '',
+}: { card: Card; columnDone?: boolean; searchQuery?: string }) {
   const { deleteCard, updateCard } = useBoardStore()
   const [modalOpen, setModalOpen] = useState(false)
-  // Whether this card's checklist is open on the card face. Only kept while
-  // the page is open: every card starts collapsed.
-  const [checklistOpen, setChecklistOpen] = useState(false)
+  // Whether this card's checklist is open on the card face. Until the badge
+  // is clicked, the search decides: the list opens when one of its items
+  // matches, so you can see why the card was found. A click on the badge
+  // (true or false) wins until the search text changes. Nothing is saved:
+  // every card starts collapsed when the page loads.
+  const checklistMatchesSearch = card.checklist?.some((item) => matchesQuery(item.text, searchQuery)) ?? false
+  const [openChoice, setOpenChoice] = useState<boolean | null>(null)
+  const [choiceQuery, setChoiceQuery] = useState(searchQuery)
+  if (searchQuery !== choiceQuery) {
+    // The search changed: forget the click so the new search decides.
+    // Setting state during render like this is React's pattern for
+    // resetting state when a prop changes, without an extra render pass.
+    setChoiceQuery(searchQuery)
+    setOpenChoice(null)
+  }
+  const checklistOpen = openChoice ?? checklistMatchesSearch
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
@@ -88,7 +104,7 @@ export function KanbanCard({ card, columnDone = false }: { card: Card; columnDon
                 <button
                   type="button"
                   {...stopCardEvents}
-                  onClick={(e) => { e.stopPropagation(); setChecklistOpen((open) => !open) }}
+                  onClick={(e) => { e.stopPropagation(); setOpenChoice(!checklistOpen) }}
                   aria-expanded={checklistOpen}
                   title={`${checklist.done} of ${checklist.total} checklist items done. Click to ${checklistOpen ? 'hide' : 'show'} the list`}
                   className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full tabular-nums hover:ring-1 hover:ring-slate-400 ${
@@ -120,11 +136,11 @@ export function KanbanCard({ card, columnDone = false }: { card: Card; columnDon
                       className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 accent-blue-600 cursor-pointer"
                     />
                     <span
-                      className={`text-xs leading-snug break-words min-w-0 ${
+                      className={`text-xs leading-snug break-words min-w-0 rounded ${
                         item.done
                           ? 'text-slate-400 dark:text-slate-500 line-through'
                           : 'text-slate-700 dark:text-slate-200'
-                      }`}
+                      } ${matchesQuery(item.text, searchQuery) ? 'px-0.5 bg-yellow-200 dark:bg-yellow-500/30' : ''}`}
                     >
                       {item.text}
                     </span>
