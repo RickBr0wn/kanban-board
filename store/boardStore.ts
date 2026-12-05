@@ -10,6 +10,7 @@ import {
   unarchiveColumnInBoards, unarchiveInBoards,
 } from '@/lib/archive'
 import type { Board, Column, Card, ChecklistItem, Priority, LabelColor } from '@/lib/data'
+import { selectColumns } from '@/lib/schema'
 
 type BoardStore = {
   boards: Board[]
@@ -39,8 +40,15 @@ type BoardStore = {
   moveColumn: (boardId: string, columnId: string, toIndex: number) => void
 }
 
-// Rows as they come back from Supabase. These mirror the tables in
-// supabase/migrations, which use snake_case names.
+// Rows as they come back from Supabase. These mirror the column lists in
+// lib/schema.ts and the tables in supabase/migrations (snake_case names).
+// The queries name their columns from that shared list, so Supabase can't
+// work out these shapes itself: each load says which one to expect.
+type BoardRow = {
+  id: string
+  title: string
+  created_at: string
+}
 type ColumnRow = {
   id: string
   board_id: string
@@ -186,8 +194,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
 
       const { data: boardsData, error: boardsError } = await supabase
         .from('boards')
-        .select('id, title, created_at')
+        .select(selectColumns('boards'))
         .order('created_at', { ascending: true })
+        .overrideTypes<BoardRow[], { merge: false }>()
 
       if (boardsError || !boardsData) return loadFailed(boardsError)
 
@@ -198,9 +207,10 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       if (boardIds.length > 0) {
         const { data: cols, error: colsError } = await supabase
           .from('columns')
-          .select('id, board_id, title, order, is_done, card_limit')
+          .select(selectColumns('columns'))
           .in('board_id', boardIds)
           .order('order', { ascending: true })
+          .overrideTypes<ColumnRow[], { merge: false }>()
         if (colsError) return loadFailed(colsError)
         columnsData = cols ?? []
 
@@ -208,9 +218,10 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         if (columnIds.length > 0) {
           const { data: cards, error: cardsError } = await supabase
             .from('cards')
-            .select('id, column_id, title, description, due_date, priority, labels, checklist, order, created_at, archived_at')
+            .select(selectColumns('cards'))
             .in('column_id', columnIds)
             .order('order', { ascending: true })
+            .overrideTypes<CardRow[], { merge: false }>()
           if (cardsError) return loadFailed(cardsError)
           cardsData = cards ?? []
         }

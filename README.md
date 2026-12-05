@@ -56,6 +56,8 @@ npm install
 
 If you use the [Supabase CLI](https://supabase.com/docs/guides/cli), `supabase link` followed by `supabase db push` does step 2 for you.
 
+When a new migration is added later, run it the same way before deploying. Every build checks first that the database has each column the app needs (`npm run check-schema` runs the same check on its own). If one is missing, the build stops and names it. The columns the app needs are listed in `lib/schema.ts`: when a migration adds a column, add it there too.
+
 ### 3. Set up sign-in
 
 Sign-in settings are not stored in the database, so set them up by hand in the Supabase dashboard under **Authentication**:
