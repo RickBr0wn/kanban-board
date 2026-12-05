@@ -8,7 +8,8 @@ import type { Board, Card } from '@/lib/data'
 //   supabase.from('cards').upsert([...])
 //   supabase.from('columns').update({ order: 1 }).eq('id', 'col-1')
 // Each request runs when it is awaited. The fake records every request in
-// `requests` and replies with `nextError` (null means success).
+// `requests` as it is built, adds it to `sent` once it is awaited, and
+// replies with `nextError` (null means success).
 // ---------------------------------------------------------------------------
 
 type RecordedRequest = {
@@ -20,6 +21,7 @@ type RecordedRequest = {
 
 const fakeDb = vi.hoisted(() => ({
   requests: [] as RecordedRequest[],
+  sent: [] as RecordedRequest[],
   nextError: null as unknown,
   signedOut: false,
 }))
@@ -34,6 +36,7 @@ vi.mock('@/lib/supabase/client', () => {
         return builder
       },
       then(resolve: (r: { error: unknown }) => unknown) {
+        fakeDb.sent.push(recorded)
         return Promise.resolve({ error: fakeDb.nextError }).then(resolve)
       },
     }
@@ -61,6 +64,7 @@ vi.mock('@/lib/supabase/client', () => {
 // Imported after the mock above, so the store gets the fake client.
 import { useBoardStore } from '@/store/boardStore'
 import { useToastStore, TOAST_DURATION_MS } from '@/store/toastStore'
+import { OFFLINE_SAVE_MESSAGE } from '@/lib/network'
 
 // ---------------------------------------------------------------------------
 // Test data: one board with three columns.
@@ -122,6 +126,7 @@ function upsertedRows(columnId: string) {
 
 beforeEach(() => {
   fakeDb.requests = []
+  fakeDb.sent = []
   fakeDb.nextError = null
   fakeDb.signedOut = false
   useBoardStore.setState({ boards: [makeBoard()], activeBoardId: 'board', userId: 'user', isLoading: false })
@@ -294,6 +299,47 @@ describe('when a save fails', () => {
     await flushSaves()
     expect(cardIds('doing')).toEqual(['a', 'd', 'e'])
     expect(useToastStore.getState().toasts).toHaveLength(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Saving while offline
+//
+// With no connection, a save would hang for about 30 seconds before failing.
+// So the store checks the browser's online flag first and gives up at once.
+// ---------------------------------------------------------------------------
+
+describe('when the browser is offline', () => {
+  beforeEach(() => {
+    vi.stubGlobal('navigator', { onLine: false })
+    return () => vi.unstubAllGlobals()
+  })
+
+  it('puts the change back straight away and says why', async () => {
+    store().moveCard('a', 'doing', 0)
+    await flushSaves()
+    expect(cardIds('todo')).toEqual(['a', 'b', 'c'])
+    expect(cardIds('doing')).toEqual(['d', 'e'])
+    expect(useToastStore.getState().toasts.map((t) => [t.message, t.kind])).toEqual([[OFFLINE_SAVE_MESSAGE, 'error']])
+  })
+
+  it('never sends the request to the database', async () => {
+    store().renameColumn('todo', 'Backlog')
+    await flushSaves()
+    expect(fakeDb.sent).toHaveLength(0)
+  })
+
+  it('puts a deleted card back if the connection is gone when the undo window ends', async () => {
+    vi.useFakeTimers()
+    try {
+      store().deleteCard('b')
+      await vi.advanceTimersByTimeAsync(TOAST_DURATION_MS)
+      expect(cardIds('todo')).toEqual(['a', 'b', 'c'])
+      expect(fakeDb.sent).toHaveLength(0)
+      expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([OFFLINE_SAVE_MESSAGE])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

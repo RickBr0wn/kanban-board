@@ -3,6 +3,7 @@ import { arrayMove } from '@dnd-kit/sortable'
 import { createClient } from '@/lib/supabase/client'
 import { dismissToast, showToast, TOAST_DURATION_MS } from '@/store/toastStore'
 import { restoreBoard, restoreCard, restoreColumn } from '@/lib/restore'
+import { isOffline, OFFLINE_SAVE_MESSAGE } from '@/lib/network'
 import type { Board, Column, Card, Priority, LabelColor } from '@/lib/data'
 
 type BoardStore = {
@@ -63,6 +64,17 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   // is either the state from before the change, or a function that undoes
   // just this change (used when other changes may have happened since).
   async function save(failureMessage: string, rollback: Snapshot | (() => void), requests: DbRequest[]) {
+    const undoChange = () => (typeof rollback === 'function' ? rollback() : set(rollback))
+
+    // With no connection, the requests would hang for about 30 seconds before
+    // failing. Give up now instead. The requests are never awaited, so they
+    // are never sent.
+    if (isOffline()) {
+      undoChange()
+      showToast(OFFLINE_SAVE_MESSAGE)
+      return
+    }
+
     try {
       const results = await Promise.all(requests)
       const failed = results.find((r) => r.error)
@@ -71,8 +83,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     } catch (err) {
       console.error(failureMessage, err)
     }
-    if (typeof rollback === 'function') rollback()
-    else set(rollback)
+    undoChange()
     showToast(failureMessage)
   }
 
