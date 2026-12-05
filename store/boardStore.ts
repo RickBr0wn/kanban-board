@@ -17,6 +17,7 @@ type BoardStore = {
   deleteBoard: (id: string) => void
   addColumn: (boardId: string, title: string) => void
   renameColumn: (columnId: string, title: string) => void
+  setColumnDone: (columnId: string, isDone: boolean) => void
   deleteColumn: (columnId: string) => void
   addCard: (columnId: string, details: { title: string; description?: string; dueDate?: string; priority?: Priority; labels?: LabelColor[] }) => void
   updateCard: (cardId: string, updates: Partial<Pick<Card, 'title' | 'description' | 'dueDate' | 'priority' | 'labels'>>) => void
@@ -27,7 +28,7 @@ type BoardStore = {
 
 // Rows as they come back from Supabase. These mirror the tables in
 // supabase/migrations, which use snake_case names.
-type ColumnRow = { id: string; board_id: string; title: string; order: number }
+type ColumnRow = { id: string; board_id: string; title: string; order: number; is_done: boolean }
 type CardRow = {
   id: string
   column_id: string
@@ -110,7 +111,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       if (boardIds.length > 0) {
         const { data: cols, error: colsError } = await supabase
           .from('columns')
-          .select('id, board_id, title, order')
+          .select('id, board_id, title, order, is_done')
           .in('board_id', boardIds)
           .order('order', { ascending: true })
         if (colsError) return loadFailed(colsError)
@@ -139,6 +140,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
             boardId: c.board_id,
             title: c.title,
             order: c.order,
+            isDone: c.is_done,
             cards: cardsData
               .filter((card) => card.column_id === c.id)
               .map((card) => ({
@@ -238,6 +240,19 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       }))
       save("Couldn't rename the column.", before, [
         db().from('columns').update({ title }).eq('id', columnId),
+      ])
+    },
+
+    setColumnDone: (columnId, isDone) => {
+      const before = snapshot()
+      set((state) => ({
+        boards: state.boards.map((b) => ({
+          ...b,
+          columns: b.columns.map((c) => (c.id === columnId ? { ...c, isDone } : c)),
+        })),
+      }))
+      save("Couldn't update the column.", before, [
+        db().from('columns').update({ is_done: isDone }).eq('id', columnId),
       ])
     },
 

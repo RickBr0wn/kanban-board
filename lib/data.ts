@@ -18,6 +18,8 @@ export type Column = {
   boardId: string
   title: string
   order: number
+  /** Cards here are finished, so their due dates are never shown as overdue. */
+  isDone?: boolean
   cards: Card[]
 }
 

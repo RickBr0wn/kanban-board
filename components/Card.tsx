@@ -6,22 +6,10 @@ import { CSS } from '@dnd-kit/utilities'
 import { useBoardStore } from '@/store/boardStore'
 import type { Card } from '@/lib/data'
 import { DUE_DATE_BADGE, LABEL_BG, PRIORITY_BADGE } from '@/lib/colors'
+import { getDueDateStatus } from '@/lib/dueDate'
 import { CardModal } from './CardModal'
 
-function getDueDateStyle(dueDate: string): { label: string; classes: string } {
-  const [y, m, d] = dueDate.split('-').map(Number)
-  const due = new Date(y, m - 1, d)
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const diffDays = Math.ceil((due.getTime() - today.getTime()) / 86_400_000)
-  const label = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(due)
-  if (diffDays < 0)  return { label: `${label} · Overdue`, classes: DUE_DATE_BADGE.overdue }
-  if (diffDays === 0) return { label: `${label} · Today`,   classes: DUE_DATE_BADGE.today }
-  if (diffDays <= 3)  return { label,                        classes: DUE_DATE_BADGE.soon }
-  return               { label,                              classes: DUE_DATE_BADGE.later }
-}
-
-export function KanbanCard({ card }: { card: Card }) {
+export function KanbanCard({ card, columnDone = false }: { card: Card; columnDone?: boolean }) {
   const { deleteCard } = useBoardStore()
   const [modalOpen, setModalOpen] = useState(false)
 
@@ -35,7 +23,7 @@ export function KanbanCard({ card }: { card: Card }) {
     transition,
   }
 
-  const dueDateStyle = card.dueDate ? getDueDateStyle(card.dueDate) : null
+  const dueDateStatus = card.dueDate ? getDueDateStatus(card.dueDate, new Date(), columnDone) : null
   const descSnippet = card.description?.split('\n')[0].slice(0, 80)
 
   return (
@@ -66,16 +54,16 @@ export function KanbanCard({ card }: { card: Card }) {
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-1">{descSnippet}</p>
           )}
 
-          {(card.priority || dueDateStyle) && (
+          {(card.priority || dueDateStatus) && (
             <div className="flex flex-wrap gap-1.5 mt-2">
               {card.priority && (
                 <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${PRIORITY_BADGE[card.priority]}`}>
                   {card.priority.charAt(0).toUpperCase() + card.priority.slice(1)}
                 </span>
               )}
-              {dueDateStyle && (
-                <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${dueDateStyle.classes}`}>
-                  {dueDateStyle.label}
+              {dueDateStatus && (
+                <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${DUE_DATE_BADGE[dueDateStatus.tone]}`}>
+                  {dueDateStatus.label}
                 </span>
               )}
             </div>
