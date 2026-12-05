@@ -1,0 +1,289 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import type { Board, Card } from '@/lib/data'
+
+// ---------------------------------------------------------------------------
+// A fake Supabase client.
+//
+// The store calls createClient() and then builds requests like
+//   supabase.from('cards').upsert([...])
+//   supabase.from('columns').update({ order: 1 }).eq('id', 'col-1')
+// Each request runs when it is awaited. The fake records every request in
+// `requests` and replies with `nextError` (null means success).
+// ---------------------------------------------------------------------------
+
+type RecordedRequest = {
+  table: string
+  action: 'insert' | 'upsert' | 'update' | 'delete'
+  payload?: unknown
+  filters: Record<string, unknown>
+}
+
+const fakeDb = vi.hoisted(() => ({
+  requests: [] as RecordedRequest[],
+  nextError: null as unknown,
+}))
+
+vi.mock('@/lib/supabase/client', () => {
+  function request(table: string, action: RecordedRequest['action'], payload?: unknown) {
+    const recorded: RecordedRequest = { table, action, payload, filters: {} }
+    fakeDb.requests.push(recorded)
+    const builder = {
+      eq(column: string, value: unknown) {
+        recorded.filters[column] = value
+        return builder
+      },
+      then(resolve: (r: { error: unknown }) => unknown) {
+        return Promise.resolve({ error: fakeDb.nextError }).then(resolve)
+      },
+    }
+    return builder
+  }
+
+  return {
+    createClient: () => ({
+      from: (table: string) => ({
+        insert: (payload: unknown) => request(table, 'insert', payload),
+        upsert: (payload: unknown) => request(table, 'upsert', payload),
+        update: (payload: unknown) => request(table, 'update', payload),
+        delete: () => request(table, 'delete'),
+      }),
+    }),
+  }
+})
+
+// Imported after the mock above, so the store gets the fake client.
+import { useBoardStore } from '@/store/boardStore'
+import { useToastStore } from '@/store/toastStore'
+
+// ---------------------------------------------------------------------------
+// Test data: one board with three columns.
+//   To Do:  a, b, c
+//   Doing:  d, e
+//   Done:   (empty)
+// ---------------------------------------------------------------------------
+
+function card(id: string, columnId: string, order: number): Card {
+  return { id, columnId, title: `Card ${id}`, order, createdAt: '2026-01-01T00:00:00.000Z' }
+}
+
+function makeBoard(): Board {
+  return {
+    id: 'board',
+    title: 'Test board',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    columns: [
+      { id: 'todo', boardId: 'board', title: 'To Do', order: 0, cards: [card('a', 'todo', 0), card('b', 'todo', 1), card('c', 'todo', 2)] },
+      { id: 'doing', boardId: 'board', title: 'Doing', order: 1, cards: [card('d', 'doing', 0), card('e', 'doing', 1)] },
+      { id: 'done', boardId: 'board', title: 'Done', order: 2, cards: [] },
+    ],
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers for reading the store.
+// ---------------------------------------------------------------------------
+
+const store = () => useBoardStore.getState()
+const board = () => store().boards[0]
+
+/** Card ids in a column, top to bottom, e.g. ['a', 'b', 'c']. */
+function cardIds(columnId: string) {
+  return board().columns.find((c) => c.id === columnId)!.cards.map((c) => c.id)
+}
+
+/** Column ids on the board, left to right. */
+function columnIds() {
+  return board().columns.map((c) => c.id)
+}
+
+/** Saves run in the background. This waits for them to finish. */
+function flushSaves() {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+/** The upsert sent for a column, as [id, column_id, order] rows. */
+function upsertedRows(columnId: string) {
+  const req = fakeDb.requests.find(
+    (r) => r.action === 'upsert' && (r.payload as { column_id: string }[]).some((row) => row.column_id === columnId)
+  )
+  return (req?.payload as { id: string; column_id: string; order: number }[] | undefined)?.map((row) => [
+    row.id,
+    row.column_id,
+    row.order,
+  ])
+}
+
+beforeEach(() => {
+  fakeDb.requests = []
+  fakeDb.nextError = null
+  useBoardStore.setState({ boards: [makeBoard()], activeBoardId: 'board', userId: 'user', isLoading: false })
+  useToastStore.setState({ toasts: [] })
+  // The store logs failed saves on purpose. Keep the test output quiet.
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+// ---------------------------------------------------------------------------
+// moveCard
+// ---------------------------------------------------------------------------
+
+describe('moveCard within a column', () => {
+  it('moves a card down', () => {
+    store().moveCard('a', 'todo', 2)
+    expect(cardIds('todo')).toEqual(['b', 'c', 'a'])
+  })
+
+  it('moves a card up', () => {
+    store().moveCard('c', 'todo', 0)
+    expect(cardIds('todo')).toEqual(['c', 'a', 'b'])
+  })
+
+  it('saves the new order of the column in one request', () => {
+    store().moveCard('a', 'todo', 2)
+    expect(fakeDb.requests).toHaveLength(1)
+    expect(upsertedRows('todo')).toEqual([
+      ['b', 'todo', 0],
+      ['c', 'todo', 1],
+      ['a', 'todo', 2],
+    ])
+  })
+})
+
+describe('moveCard between columns', () => {
+  it('moves a card to the top of another column', () => {
+    store().moveCard('b', 'doing', 0)
+    expect(cardIds('todo')).toEqual(['a', 'c'])
+    expect(cardIds('doing')).toEqual(['b', 'd', 'e'])
+  })
+
+  it('moves a card into the middle of another column', () => {
+    store().moveCard('b', 'doing', 1)
+    expect(cardIds('doing')).toEqual(['d', 'b', 'e'])
+  })
+
+  it('moves a card to the end of another column', () => {
+    store().moveCard('b', 'doing', 2)
+    expect(cardIds('doing')).toEqual(['d', 'e', 'b'])
+  })
+
+  it('moves a card into an empty column', () => {
+    store().moveCard('a', 'done', 0)
+    expect(cardIds('todo')).toEqual(['b', 'c'])
+    expect(cardIds('done')).toEqual(['a'])
+  })
+
+  it("updates the moved card's columnId", () => {
+    store().moveCard('b', 'doing', 0)
+    const moved = board().columns.find((c) => c.id === 'doing')!.cards[0]
+    expect(moved.columnId).toBe('doing')
+  })
+
+  it('leaves other columns untouched', () => {
+    store().moveCard('a', 'done', 0)
+    expect(cardIds('doing')).toEqual(['d', 'e'])
+  })
+
+  it('saves both columns, with the moved card under its new column', () => {
+    store().moveCard('b', 'doing', 1)
+    expect(fakeDb.requests).toHaveLength(2)
+    expect(upsertedRows('todo')).toEqual([
+      ['a', 'todo', 0],
+      ['c', 'todo', 1],
+    ])
+    expect(upsertedRows('doing')).toEqual([
+      ['d', 'doing', 0],
+      ['b', 'doing', 1],
+      ['e', 'doing', 2],
+    ])
+  })
+})
+
+describe('moveCard edge cases', () => {
+  it('does nothing for a card that does not exist', () => {
+    const before = store().boards
+    store().moveCard('nope', 'doing', 0)
+    expect(store().boards).toBe(before)
+    expect(fakeDb.requests).toHaveLength(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// moveColumn
+// ---------------------------------------------------------------------------
+
+describe('moveColumn', () => {
+  it('moves a column to the right', () => {
+    store().moveColumn('board', 'todo', 2)
+    expect(columnIds()).toEqual(['doing', 'done', 'todo'])
+  })
+
+  it('moves a column to the left', () => {
+    store().moveColumn('board', 'done', 0)
+    expect(columnIds()).toEqual(['done', 'todo', 'doing'])
+  })
+
+  it('keeps each column’s cards with it', () => {
+    store().moveColumn('board', 'todo', 2)
+    expect(cardIds('todo')).toEqual(['a', 'b', 'c'])
+  })
+
+  it('saves the new position of every column', () => {
+    store().moveColumn('board', 'done', 0)
+    const saved = fakeDb.requests.map((r) => [r.filters.id, (r.payload as { order: number }).order])
+    expect(saved).toEqual([
+      ['done', 0],
+      ['todo', 1],
+      ['doing', 2],
+    ])
+  })
+
+  it('does nothing when dropped where it started', () => {
+    const before = store().boards
+    store().moveColumn('board', 'doing', 1)
+    expect(store().boards).toBe(before)
+    expect(fakeDb.requests).toHaveLength(0)
+  })
+
+  it('does nothing for a column that does not exist', () => {
+    store().moveColumn('board', 'nope', 0)
+    expect(fakeDb.requests).toHaveLength(0)
+  })
+
+  it('does nothing for a board that does not exist', () => {
+    store().moveColumn('nope', 'todo', 2)
+    expect(fakeDb.requests).toHaveLength(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// When a save fails (issue #3)
+// ---------------------------------------------------------------------------
+
+describe('when a save fails', () => {
+  it('puts a moved card back and shows a toast', async () => {
+    fakeDb.nextError = { message: 'network down' }
+    store().moveCard('a', 'doing', 0)
+
+    // Before the save finishes, the move is already on screen.
+    expect(cardIds('doing')).toEqual(['a', 'd', 'e'])
+
+    await flushSaves()
+    expect(cardIds('todo')).toEqual(['a', 'b', 'c'])
+    expect(cardIds('doing')).toEqual(['d', 'e'])
+    expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual(["Couldn't move the card."])
+  })
+
+  it('puts moved columns back and shows a toast', async () => {
+    fakeDb.nextError = { message: 'network down' }
+    store().moveColumn('board', 'todo', 2)
+    await flushSaves()
+    expect(columnIds()).toEqual(['todo', 'doing', 'done'])
+    expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual(["Couldn't reorder the columns."])
+  })
+
+  it('keeps the move and shows no toast when the save succeeds', async () => {
+    store().moveCard('a', 'doing', 0)
+    await flushSaves()
+    expect(cardIds('doing')).toEqual(['a', 'd', 'e'])
+    expect(useToastStore.getState().toasts).toHaveLength(0)
+  })
+})
