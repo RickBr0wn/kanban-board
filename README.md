@@ -15,6 +15,7 @@ A personal Kanban board for managing tasks across projects. Sign in with GitHub 
 - **Keyboard shortcuts:** press `?` in the app to see them all.
 - **Light and dark mode:** dark by default, and your choice is remembered.
 - **Saved to your account:** data is stored in Supabase (PostgreSQL) and only you can see it.
+- **Backup:** export one board or all of them as a JSON file, and import a file to bring them back as new boards.
 - **Safe saving:** changes appear straight away. If a save fails, the change is undone and a message explains what went wrong.
 
 | Light mode | Editing a card |

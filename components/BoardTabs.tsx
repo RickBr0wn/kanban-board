@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { Board } from '@/lib/data'
 import { ThemeToggle } from './ThemeToggle'
+import { BackupMenu } from './BackupMenu'
 
 type Props = {
   boards: Board[]
@@ -73,6 +74,7 @@ export function BoardTabs({
         + New Board
       </button>
       <div className="ml-auto flex-shrink-0">
+        <BackupMenu boards={boards} activeBoard={boards.find((b) => b.id === activeBoardId)} />
         <button
           onClick={onShowShortcuts}
           className="p-1.5 rounded-md text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors text-xs font-bold"
