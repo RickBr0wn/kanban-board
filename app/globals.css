@@ -1,3 +1,38 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 @custom-variant dark (&:is(.dark *));
+
+/* Kanso brand colours, used by the public pages (home, sign in, legal).
+   Ash paper and sumi ink for the page, aizome (indigo dye) for actions. */
+@theme {
+  --color-kanso-paper: #EDEDE8;
+  --color-kanso-ink: #1B1D24;
+  --color-kanso-muted: #64656B;
+  --color-kanso-indigo: #2F4180;
+  --color-kanso-night: #151A2D;
+  --color-kanso-indigo-light: #A3B3EE;
+}
+
+/* The ensō on the home page paints itself once. The mask's path has
+   pathLength 1, so a dash of length 1 offset by 1 starts fully hidden. */
+.enso-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: enso-draw 1.6s cubic-bezier(0.6, 0, 0.3, 1) 0.2s forwards;
+}
+
+@keyframes enso-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enso-draw {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Headline face for the public pages, loaded in app/(site)/layout.tsx. */
+@theme inline {
+  --font-display: var(--font-shippori-mincho), serif;
+}

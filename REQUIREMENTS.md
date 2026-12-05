@@ -1,8 +1,8 @@
-# Kanban Board — Product Requirements Document
+# Kanso (Kanban board): Product Requirements Document
 
 **Author:** Richard Brown  
 **Created:** 2026-04-30  
-**Status:** In progress (Phases 1 to 3 done, Phase 4 partly done)  
+**Status:** In progress (Phases 1 to 4 done except the card activity log)  
 **Last updated:** 2026-12-05
 
 ---
@@ -60,11 +60,12 @@ A personal Kanban board web application for managing tasks and projects. Built i
 ### Phase 4 — Polish
 
 - [x] Board-level search / filter by label or text
-- [ ] Card activity log (created, moved, edited)
+- [ ] Card activity log (created, moved, edited) ([#45](https://github.com/RickBr0wn/kanban-board/issues/45))
 - [x] Card limits per column, with a warning when a column is full or over ([#14](https://github.com/RickBr0wn/kanban-board/issues/14))
 - [x] Archive and restore cards ([#11](https://github.com/RickBr0wn/kanban-board/issues/11))
 - [x] Keyboard shortcuts
 - [x] Light mode toggle (dark is the permanent default)
+- [x] Public home page with Kanso branding, privacy policy and terms of use; the board moves to `/board`
 
 ---
 
@@ -167,4 +168,4 @@ Remaining work is tracked in the [GitHub issues](https://github.com/RickBr0wn/ka
 - [x] Should the app support multiple boards, or just one? **Multiple, shown as tabs above the board.**
 - [x] What drag-and-drop behaviour is expected when reordering columns? **Drag a column by its handle to move it left or right. Cards keep their order inside it.**
 - [ ] Should cards have file attachments eventually?
-- [ ] How does the app know a card is finished, so it stops showing as overdue? (See [#13](https://github.com/RickBr0wn/kanban-board/issues/13).)
+- [x] How does the app know a card is finished, so it stops showing as overdue? **A column can be marked as done, and cards in it are never flagged as overdue ([#13](https://github.com/RickBr0wn/kanban-board/issues/13)).**
