@@ -226,10 +226,11 @@ describe('moveColumn', () => {
     expect(cardIds('todo')).toEqual(['a', 'b', 'c'])
   })
 
-  it('saves the new position of every column', () => {
+  it('saves the new position of every column in one request', () => {
     store().moveColumn('board', 'done', 0)
-    const saved = fakeDb.requests.map((r) => [r.filters.id, (r.payload as { order: number }).order])
-    expect(saved).toEqual([
+    expect(fakeDb.requests).toHaveLength(1)
+    const rows = fakeDb.requests[0].payload as { id: string; order: number }[]
+    expect(rows.map((row) => [row.id, row.order])).toEqual([
       ['done', 0],
       ['todo', 1],
       ['doing', 2],

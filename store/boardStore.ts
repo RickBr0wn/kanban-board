@@ -25,6 +25,21 @@ type BoardStore = {
   moveColumn: (boardId: string, columnId: string, toIndex: number) => void
 }
 
+// Rows as they come back from Supabase. These mirror the tables in
+// supabase/migrations, which use snake_case names.
+type ColumnRow = { id: string; board_id: string; title: string; order: number }
+type CardRow = {
+  id: string
+  column_id: string
+  title: string
+  description: string | null
+  due_date: string | null
+  priority: string | null
+  labels: string[] | null
+  order: number
+  created_at: string
+}
+
 // The parts of state a failed save needs to put back.
 type Snapshot = Pick<BoardStore, 'boards' | 'activeBoardId'>
 
@@ -89,8 +104,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       if (boardsError || !boardsData) return loadFailed(boardsError)
 
       const boardIds = boardsData.map((b) => b.id)
-      let columnsData: any[] = []
-      let cardsData: any[] = []
+      let columnsData: ColumnRow[] = []
+      let cardsData: CardRow[] = []
 
       if (boardIds.length > 0) {
         const { data: cols, error: colsError } = await supabase
@@ -358,10 +373,14 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       set((state) => ({
         boards: state.boards.map((b) => (b.id === boardId ? { ...b, columns: reordered } : b)),
       }))
-      const supabase = db()
-      save("Couldn't reorder the columns.", before, reordered.map((col, i) =>
-        supabase.from('columns').update({ order: i }).eq('id', col.id)
-      ))
+      // One request that rewrites every column's position. An upsert needs the
+      // required fields (board_id, title) in case it has to insert, but every
+      // row here already exists, so it only ever updates.
+      save("Couldn't reorder the columns.", before, [
+        db().from('columns').upsert(
+          reordered.map((col, i) => ({ id: col.id, board_id: col.boardId, title: col.title, order: i }))
+        ),
+      ])
     },
   }
 })
