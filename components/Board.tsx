@@ -31,6 +31,8 @@ import { SearchBar } from './SearchBar'
 import { ShortcutsModal } from './ShortcutsModal'
 import { CardModal } from './CardModal'
 import { importFromFile } from './BackupMenu'
+import { ArchivePanel } from './ArchivePanel'
+import { archivedCount } from '@/lib/archive'
 
 // While dragging a column, only other columns count as drop targets.
 const collisionDetection: CollisionDetection = (args) => {
@@ -57,6 +59,7 @@ export function KanbanBoard() {
   const [renamingBoardId, setRenamingBoardId] = useState<string | null>(null)
   const [addingColumn, setAddingColumn] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
   const [quickAddColumnId, setQuickAddColumnId] = useState<string | null>(null)
   const [dragItem, setDragItem] = useState<{ id: string; type: 'card' | 'column' } | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -180,6 +183,8 @@ export function KanbanBoard() {
         onTogglePriority={(p) => setFilters((f) => ({ ...f, priorities: toggle(f.priorities, p) }))}
         onClear={() => setFilters(NO_FILTERS)}
         hasFilters={hasActiveFilters(filters)}
+        archivedCount={activeBoard ? archivedCount(activeBoard) : 0}
+        onShowArchive={() => setArchiveOpen(true)}
       />
 
       {filteredBoard && (
@@ -220,6 +225,7 @@ export function KanbanBoard() {
       )}
 
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      {archiveOpen && activeBoard && <ArchivePanel board={activeBoard} onClose={() => setArchiveOpen(false)} />}
       {quickAddColumnId && (
         <CardModal mode="create" columnId={quickAddColumnId} onClose={() => setQuickAddColumnId(null)} />
       )}

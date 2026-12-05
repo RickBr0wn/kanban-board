@@ -17,7 +17,7 @@ type CardModalProps =
   | { mode: 'create'; columnId: string; onClose: () => void }
 
 export function CardModal(props: CardModalProps) {
-  const { updateCard, addCard } = useBoardStore()
+  const { updateCard, addCard, archiveCard } = useBoardStore()
 
   const isEdit = props.mode === 'edit'
   const [title, setTitle] = useState(isEdit ? props.card.title : '')
@@ -195,6 +195,19 @@ export function CardModal(props: CardModalProps) {
 
         {/* Footer */}
         <div className="flex justify-end gap-2 px-5 py-4 border-t border-slate-200 dark:border-slate-700">
+          {isEdit && (
+            <button
+              onClick={() => {
+                // Archives the card as it was saved: unsaved edits in the modal are dropped.
+                archiveCard(props.card.id)
+                onClose()
+              }}
+              title="Hide this card from the board. You can restore it from Archived."
+              className="mr-auto px-3 py-2 text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition-colors"
+            >
+              Archive
+            </button>
+          )}
           <button
             onClick={onClose}
             className="px-4 py-2 text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition-colors"

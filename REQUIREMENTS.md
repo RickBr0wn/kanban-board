@@ -62,7 +62,7 @@ A personal Kanban board web application for managing tasks and projects. Built i
 - [x] Board-level search / filter by label or text
 - [ ] Card activity log (created, moved, edited)
 - [x] Card limits per column, with a warning when a column is full or over ([#14](https://github.com/RickBr0wn/kanban-board/issues/14))
-- [ ] Archive and restore cards ([#11](https://github.com/RickBr0wn/kanban-board/issues/11))
+- [x] Archive and restore cards ([#11](https://github.com/RickBr0wn/kanban-board/issues/11))
 - [x] Keyboard shortcuts
 - [x] Light mode toggle (dark is the permanent default)
 
@@ -110,6 +110,7 @@ Card
   priority    'low' | 'medium' | 'high' | 'critical'  (optional)
   labels      colour[] (red, orange, yellow, green, blue, purple)
   checklist   { id, text, done }[]  (stored as JSON on the card)
+  archivedAt  date    (optional, set when the card is archived)
   order       number
   createdAt   date
 ```

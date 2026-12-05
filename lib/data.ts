@@ -19,6 +19,8 @@ export type Card = {
   checklist?: ChecklistItem[]
   order: number
   createdAt: string
+  /** When the card was archived. Only set on cards in a column's `archivedCards`. */
+  archivedAt?: string
 }
 
 export type Column = {
@@ -30,7 +32,10 @@ export type Column = {
   isDone?: boolean
   /** Most cards this column should hold. Only a warning: never blocks a card. */
   cardLimit?: number
+  /** The cards on the board, in order. Never includes archived cards. */
   cards: Card[]
+  /** Cards archived from this column: hidden from the board but kept. */
+  archivedCards?: Card[]
 }
 
 export type Board = {
