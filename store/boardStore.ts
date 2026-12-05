@@ -5,6 +5,9 @@ import { dismissToast, showToast, TOAST_DURATION_MS } from '@/store/toastStore'
 import { restoreBoard, restoreCard, restoreColumn } from '@/lib/restore'
 import { isOffline, OFFLINE_SAVE_MESSAGE } from '@/lib/network'
 import { cardUpdateToRow, type CardDetails } from '@/lib/cardUpdate'
+import {
+  archiveInBoards, nextOrder, removeArchived, restoreArchived, splitArchived, unarchiveInBoards,
+} from '@/lib/archive'
 import type { Board, Column, Card, ChecklistItem, Priority, LabelColor } from '@/lib/data'
 
 type BoardStore = {
@@ -27,6 +30,9 @@ type BoardStore = {
   addCard: (columnId: string, details: CardDetails) => void
   updateCard: (cardId: string, updates: Partial<CardDetails>) => void
   deleteCard: (cardId: string) => void
+  archiveCard: (cardId: string) => void
+  restoreArchivedCard: (cardId: string) => void
+  deleteArchivedCard: (cardId: string) => void
   moveCard: (cardId: string, toColumnId: string, toIndex: number) => void
   moveColumn: (boardId: string, columnId: string, toIndex: number) => void
 }
@@ -52,6 +58,7 @@ type CardRow = {
   checklist: unknown
   order: number
   created_at: string
+  archived_at: string | null
 }
 
 // The checklist arrives as raw JSON. The database only promises it is a list;
@@ -65,6 +72,12 @@ type Snapshot = Pick<BoardStore, 'boards' | 'activeBoardId'>
 
 // A Supabase query. It only runs once something awaits it.
 type DbRequest = PromiseLike<{ error: unknown }>
+
+/** e.g. "1 card", "3 archived cards", or '' for none. */
+function cardCountText(count: number, noun: string): string {
+  if (count === 0) return ''
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
+}
 
 function db() {
   return createClient()
@@ -193,7 +206,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         if (columnIds.length > 0) {
           const { data: cards, error: cardsError } = await supabase
             .from('cards')
-            .select('id, column_id, title, description, due_date, priority, labels, checklist, order, created_at')
+            .select('id, column_id, title, description, due_date, priority, labels, checklist, order, created_at, archived_at')
             .in('column_id', columnIds)
             .order('order', { ascending: true })
           if (cardsError) return loadFailed(cardsError)
@@ -214,20 +227,23 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
             order: c.order,
             isDone: c.is_done,
             cardLimit: c.card_limit ?? undefined,
-            cards: cardsData
-              .filter((card) => card.column_id === c.id)
-              .map((card) => ({
-                id: card.id,
-                columnId: card.column_id,
-                title: card.title,
-                description: card.description ?? undefined,
-                dueDate: card.due_date ?? undefined,
-                priority: (card.priority as Priority) ?? undefined,
-                labels: (card.labels as LabelColor[]) ?? undefined,
-                checklist: checklistFromRow(card.checklist),
-                order: card.order,
-                createdAt: card.created_at,
-              })),
+            ...splitArchived(
+              cardsData
+                .filter((card) => card.column_id === c.id)
+                .map((card) => ({
+                  id: card.id,
+                  columnId: card.column_id,
+                  title: card.title,
+                  description: card.description ?? undefined,
+                  dueDate: card.due_date ?? undefined,
+                  priority: (card.priority as Priority) ?? undefined,
+                  labels: (card.labels as LabelColor[]) ?? undefined,
+                  checklist: checklistFromRow(card.checklist),
+                  order: card.order,
+                  createdAt: card.created_at,
+                  ...(card.archived_at && { archivedAt: card.archived_at }),
+                }))
+            ),
           })),
       }))
 
@@ -306,7 +322,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       const supabase = db()
       const userId = get().userId
       const columns = boards.flatMap((b) => b.columns)
-      const cards = columns.flatMap((c) => c.cards)
+      // Archived cards are saved too: they're part of the board, just hidden.
+      const cards = columns.flatMap((c) => [...c.cards, ...(c.archivedCards ?? [])])
       const boardIds = boards.map((b) => b.id)
       const failureMessage = "Couldn't import the boards."
 
@@ -342,6 +359,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
             checklist: card.checklist ?? [],
             order: card.order,
             created_at: card.createdAt,
+            archived_at: card.archivedAt ?? null,
           }))
         ))
       }
@@ -438,12 +456,13 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
           columns: b.columns.filter((c) => c.id !== columnId),
         })),
       }))
-      const cardCount = deleted.cards.length
+      // The database deletes archived cards with their column too, so say so.
+      const counts = [
+        cardCountText(deleted.cards.length, 'card'),
+        cardCountText(deleted.archivedCards?.length ?? 0, 'archived card'),
+      ].filter(Boolean)
       deleteWithUndo({
-        message:
-          cardCount === 0
-            ? `Deleted column “${deleted.title}”`
-            : `Deleted column “${deleted.title}” and ${cardCount} card${cardCount === 1 ? '' : 's'}`,
+        message: `Deleted column “${deleted.title}”${counts.length ? ` and ${counts.join(' and ')}` : ''}`,
         failureMessage: "Couldn't delete the column.",
         restore: () => {
           const restored = restoreColumn(get().boards, deleted, index)
@@ -462,7 +481,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       if (!column) return
       const id = crypto.randomUUID()
       const createdAt = new Date().toISOString()
-      const order = column.cards.length
+      // One past the highest position, not the number of cards: deleting or
+      // archiving leaves gaps, and the count could match a card that's still there.
+      const order = nextOrder(column.cards)
       const newCard: Card = { id, columnId, order, createdAt, ...details }
       set((state) => ({
         boards: state.boards.map((b) => ({
@@ -521,6 +542,65 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         failureMessage: "Couldn't delete the card.",
         restore: () => {
           const restored = restoreCard(get().boards, deleted, index)
+          if (!restored) return false
+          set({ boards: restored })
+          return true
+        },
+        request: () => db().from('cards').delete().eq('id', cardId),
+      })
+    },
+
+    archiveCard: (cardId) => {
+      const before = snapshot()
+      const column = before.boards.flatMap((b) => b.columns).find((c) => c.cards.some((k) => k.id === cardId))
+      if (!column) return
+      const index = column.cards.findIndex((k) => k.id === cardId)
+      const original = column.cards[index]
+      const archivedAt = new Date().toISOString()
+      const boards = archiveInBoards(before.boards, cardId, archivedAt)
+      if (!boards) return
+      set({ boards })
+      save("Couldn't archive the card.", before, [
+        db().from('cards').update({ archived_at: archivedAt }).eq('id', cardId),
+      ])
+
+      // Undo puts the card back exactly where it was, keeping its position.
+      const undo = () => {
+        const removed = removeArchived(get().boards, cardId)
+        const restored = removed && restoreCard(removed, original, index)
+        if (!restored) return
+        const beforeUndo = snapshot()
+        set({ boards: restored })
+        save("Couldn't undo the archive.", beforeUndo, [
+          db().from('cards').update({ archived_at: null }).eq('id', cardId),
+        ])
+      }
+      showToast(`Archived card “${original.title}”`, { kind: 'info', action: { label: 'Undo', onClick: undo } })
+    },
+
+    restoreArchivedCard: (cardId) => {
+      const before = snapshot()
+      const result = unarchiveInBoards(before.boards, cardId)
+      if (!result) return
+      set({ boards: result.boards })
+      save("Couldn't restore the card.", before, [
+        db().from('cards').update({ archived_at: null, order: result.order }).eq('id', cardId),
+      ])
+    },
+
+    deleteArchivedCard: (cardId) => {
+      const deleted = get().boards
+        .flatMap((b) => b.columns)
+        .flatMap((c) => c.archivedCards ?? [])
+        .find((k) => k.id === cardId)
+      const boards = removeArchived(get().boards, cardId)
+      if (!deleted || !boards) return
+      set({ boards })
+      deleteWithUndo({
+        message: `Deleted archived card “${deleted.title}”`,
+        failureMessage: "Couldn't delete the card.",
+        restore: () => {
+          const restored = restoreArchived(get().boards, deleted)
           if (!restored) return false
           set({ boards: restored })
           return true

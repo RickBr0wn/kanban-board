@@ -1,6 +1,7 @@
 import type { Board, Card, Column, LabelColor, Priority } from './data'
 import { isValidLimit, MAX_CARD_LIMIT } from './columnLimit'
 import { MAX_ITEM_LENGTH, MAX_ITEMS } from './checklist'
+import { splitArchived } from './archive'
 
 // Export boards to a JSON file and read them back in, as a simple backup.
 //
@@ -26,6 +27,8 @@ export type ExportedCard = {
   /** Checklist items without their ids; import gives them new ones. */
   checklist?: { text: string; done: boolean }[]
   createdAt: string
+  /** Set on archived cards, which come after the column's board cards. */
+  archivedAt?: string
 }
 
 export type ExportedColumn = {
@@ -60,7 +63,7 @@ export function toExportFile(boards: Board[], now: Date): ExportFile {
         title: c.title,
         isDone: c.isDone ?? false,
         ...(c.cardLimit !== undefined && { cardLimit: c.cardLimit }),
-        cards: c.cards.map((card) => ({
+        cards: [...c.cards, ...(c.archivedCards ?? [])].map((card) => ({
           title: card.title,
           ...(card.description && { description: card.description }),
           ...(card.dueDate && { dueDate: card.dueDate }),
@@ -68,6 +71,7 @@ export function toExportFile(boards: Board[], now: Date): ExportFile {
           ...(card.labels?.length && { labels: card.labels }),
           ...(card.checklist?.length && { checklist: card.checklist.map(({ text, done }) => ({ text, done })) }),
           createdAt: card.createdAt,
+          ...(card.archivedAt && { archivedAt: card.archivedAt }),
         })),
       })),
     })),
@@ -112,6 +116,13 @@ function readCard(value: unknown, where: string): ExportedCard {
     throw new InvalidFile(`${where} has no valid creation date.`)
   }
   card.createdAt = value.createdAt
+
+  if (value.archivedAt !== undefined && value.archivedAt !== null) {
+    if (typeof value.archivedAt !== 'string' || Number.isNaN(Date.parse(value.archivedAt))) {
+      throw new InvalidFile(`${where} has an archive date that isn't a valid date.`)
+    }
+    card.archivedAt = value.archivedAt
+  }
 
   if (value.description !== undefined && value.description !== null) {
     if (typeof value.description !== 'string') throw new InvalidFile(`${where} has a description that isn't text.`)
@@ -246,13 +257,15 @@ export function toNewBoards(exported: ExportedBoard[], makeId: () => string, now
           order: columnIndex,
           isDone: c.isDone,
           cardLimit: c.cardLimit,
-          cards: c.cards.map(({ checklist, ...card }, cardIndex): Card => ({
-            ...card,
-            ...(checklist && { checklist: checklist.map((item) => ({ ...item, id: makeId() })) }),
-            id: makeId(),
-            columnId,
-            order: cardIndex,
-          })),
+          ...splitArchived(
+            c.cards.map(({ checklist, ...card }, cardIndex): Card => ({
+              ...card,
+              ...(checklist && { checklist: checklist.map((item) => ({ ...item, id: makeId() })) }),
+              id: makeId(),
+              columnId,
+              order: cardIndex,
+            }))
+          ),
         }
       }),
     }

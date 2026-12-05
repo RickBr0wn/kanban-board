@@ -13,6 +13,9 @@ type Props = {
   onClear: () => void
   hasFilters: boolean
   inputRef?: React.RefObject<HTMLInputElement | null>
+  /** Archived cards on the active board. The Archived button only shows when there are some. */
+  archivedCount: number
+  onShowArchive: () => void
 }
 
 export function SearchBar({
@@ -20,6 +23,7 @@ export function SearchBar({
   filterLabels, onToggleLabel,
   filterPriorities, onTogglePriority,
   onClear, hasFilters, inputRef,
+  archivedCount, onShowArchive,
 }: Props) {
   return (
     <div className="flex flex-wrap items-center gap-3 px-4 py-2 border-b border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/50">
@@ -74,9 +78,18 @@ export function SearchBar({
       {hasFilters && (
         <button
           onClick={onClear}
-          className="ml-auto text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+          className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
         >
           Clear
+        </button>
+      )}
+
+      {archivedCount > 0 && (
+        <button
+          onClick={onShowArchive}
+          className="ml-auto px-2.5 py-1 text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-md transition-colors"
+        >
+          Archived ({archivedCount})
         </button>
       )}
     </div>

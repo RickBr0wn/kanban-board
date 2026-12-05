@@ -11,6 +11,7 @@ A personal Kanban board for managing tasks across projects. Sign in with GitHub 
 - **Boards, columns and cards:** create, rename and delete each of them, with a separate board per project.
 - **Drag and drop:** reorder cards, move them between columns, and reorder columns.
 - **Rich cards:** Markdown descriptions, due dates, priorities (Low, Medium, High, Critical), colour labels and checklists with progress shown on the card.
+- **Archive:** hide finished cards from the board without deleting them, then restore or delete them later.
 - **Card limits:** give a column a maximum number of cards. Its count turns amber when full and red when over.
 - **Search and filter:** find cards by text, label or priority.
 - **Keyboard shortcuts:** press `?` in the app to see them all.
