@@ -60,6 +60,7 @@ A personal Kanban board web application for managing tasks and projects. Built i
 
 - [x] Board-level search / filter by label or text
 - [ ] Card activity log (created, moved, edited)
+- [x] Card limits per column, with a warning when a column is full or over ([#14](https://github.com/RickBr0wn/kanban-board/issues/14))
 - [ ] Archive and restore cards ([#11](https://github.com/RickBr0wn/kanban-board/issues/11))
 - [x] Keyboard shortcuts
 - [x] Light mode toggle (dark is the permanent default)
@@ -96,6 +97,8 @@ Column
   boardId    string  (FK → Board)
   title      string
   order      number
+  isDone     boolean (cards here are never flagged as overdue)
+  cardLimit  number  (optional, most cards the column should hold)
 
 Card
   id          string

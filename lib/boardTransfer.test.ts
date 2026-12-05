@@ -29,7 +29,7 @@ const board: Board = {
         { id: 'k2', columnId: 'c1', title: 'Plain card', description: '', labels: [], order: 1, createdAt: '2026-02-02T00:00:00.000Z' },
       ],
     },
-    { id: 'c2', boardId: 'b1', title: 'Done', order: 1, isDone: true, cards: [] },
+    { id: 'c2', boardId: 'b1', title: 'Done', order: 1, isDone: true, cardLimit: 5, cards: [] },
   ],
 }
 
@@ -47,6 +47,8 @@ describe('toExportFile', () => {
     expect(file.boards[0].columns[0].cards[1]).toEqual({ title: 'Plain card', createdAt: '2026-02-02T00:00:00.000Z' })
     expect(file.boards[0].columns[1].isDone).toBe(true)
     expect(file.boards[0].columns[0].isDone).toBe(false)
+    expect(file.boards[0].columns[1].cardLimit).toBe(5)
+    expect('cardLimit' in file.boards[0].columns[0]).toBe(false)
   })
 })
 
@@ -103,6 +105,8 @@ describe('parseExportFile', () => {
     ['a missing column list', (f: ReturnType<typeof validFile>) => { delete f.boards[0].columns }],
     ['a missing card list', (f: ReturnType<typeof validFile>) => { delete f.boards[0].columns[0].cards }],
     ['a bad isDone', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].isDone = 'yes' }],
+    ['a card limit of zero', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cardLimit = 0 }],
+    ['a card limit that is not a number', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cardLimit = '3' }],
     ['a bad due date', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cards[0].dueDate = '10/12/2026' }],
     ['an unknown label', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cards[0].labels = ['pink'] }],
     ['a missing creation date', (f: ReturnType<typeof validFile>) => { delete f.boards[0].columns[0].cards[0].createdAt }],
@@ -159,6 +163,8 @@ describe('toNewBoards', () => {
       createdAt: '2026-02-01T00:00:00.000Z',
     })
     expect(imported.columns[1].isDone).toBe(true)
+    expect(imported.columns[1].cardLimit).toBe(5)
+    expect(imported.columns[0].cardLimit).toBeUndefined()
   })
 
   it('gives each board its own creation time, in file order', () => {

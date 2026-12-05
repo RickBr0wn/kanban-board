@@ -196,7 +196,12 @@ export function KanbanBoard() {
               strategy={horizontalListSortingStrategy}
             >
               {filteredBoard.columns.map((column) => (
-                <KanbanColumn key={column.id} column={column} />
+                <KanbanColumn
+                  key={column.id}
+                  column={column}
+                  // The real count: while searching, `column` only holds matching cards.
+                  totalCards={activeBoard?.columns.find((c) => c.id === column.id)?.cards.length ?? column.cards.length}
+                />
               ))}
             </SortableContext>
 

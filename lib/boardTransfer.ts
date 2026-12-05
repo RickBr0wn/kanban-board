@@ -1,4 +1,5 @@
 import type { Board, Card, Column, LabelColor, Priority } from './data'
+import { isValidLimit, MAX_CARD_LIMIT } from './columnLimit'
 
 // Export boards to a JSON file and read them back in, as a simple backup.
 //
@@ -27,6 +28,7 @@ export type ExportedCard = {
 export type ExportedColumn = {
   title: string
   isDone: boolean
+  cardLimit?: number
   cards: ExportedCard[]
 }
 
@@ -54,6 +56,7 @@ export function toExportFile(boards: Board[], now: Date): ExportFile {
       columns: b.columns.map((c) => ({
         title: c.title,
         isDone: c.isDone ?? false,
+        ...(c.cardLimit !== undefined && { cardLimit: c.cardLimit }),
         cards: c.cards.map((card) => ({
           title: card.title,
           ...(card.description && { description: card.description }),
@@ -142,10 +145,14 @@ function readColumn(value: unknown, where: string): ExportedColumn {
   if (value.isDone !== undefined && typeof value.isDone !== 'boolean') {
     throw new InvalidFile(`${where} has an "isDone" that isn't true or false.`)
   }
+  if (value.cardLimit !== undefined && value.cardLimit !== null && !isValidLimit(value.cardLimit)) {
+    throw new InvalidFile(`${where} has a card limit that isn't a whole number from 1 to ${MAX_CARD_LIMIT}.`)
+  }
   if (!Array.isArray(value.cards)) throw new InvalidFile(`${where} has no list of cards.`)
   return {
     title,
     isDone: value.isDone === true,
+    ...(isValidLimit(value.cardLimit) && { cardLimit: value.cardLimit }),
     cards: value.cards.map((c, i) => readCard(c, `${where}, card ${i + 1}`)),
   }
 }
@@ -213,6 +220,7 @@ export function toNewBoards(exported: ExportedBoard[], makeId: () => string, now
           title: c.title,
           order: columnIndex,
           isDone: c.isDone,
+          cardLimit: c.cardLimit,
           cards: c.cards.map((card, cardIndex): Card => ({
             ...card,
             id: makeId(),
