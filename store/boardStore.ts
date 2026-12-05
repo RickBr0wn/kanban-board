@@ -4,7 +4,10 @@ import { createClient } from '@/lib/supabase/client'
 import { dismissToast, showToast, TOAST_DURATION_MS } from '@/store/toastStore'
 import { restoreBoard, restoreCard, restoreColumn } from '@/lib/restore'
 import { isOffline, OFFLINE_SAVE_MESSAGE } from '@/lib/network'
-import type { Board, Column, Card, Priority, LabelColor } from '@/lib/data'
+import type { Board, Column, Card, ChecklistItem, Priority, LabelColor } from '@/lib/data'
+
+/** The parts of a card the user edits in the card modal. */
+type CardDetails = Pick<Card, 'title' | 'description' | 'dueDate' | 'priority' | 'labels' | 'checklist'>
 
 type BoardStore = {
   boards: Board[]
@@ -23,8 +26,8 @@ type BoardStore = {
   setColumnDone: (columnId: string, isDone: boolean) => void
   setColumnLimit: (columnId: string, cardLimit: number | null) => void
   deleteColumn: (columnId: string) => void
-  addCard: (columnId: string, details: { title: string; description?: string; dueDate?: string; priority?: Priority; labels?: LabelColor[] }) => void
-  updateCard: (cardId: string, updates: Partial<Pick<Card, 'title' | 'description' | 'dueDate' | 'priority' | 'labels'>>) => void
+  addCard: (columnId: string, details: CardDetails) => void
+  updateCard: (cardId: string, updates: Partial<CardDetails>) => void
   deleteCard: (cardId: string) => void
   moveCard: (cardId: string, toColumnId: string, toIndex: number) => void
   moveColumn: (boardId: string, columnId: string, toIndex: number) => void
@@ -48,8 +51,15 @@ type CardRow = {
   due_date: string | null
   priority: string | null
   labels: string[] | null
+  checklist: unknown
   order: number
   created_at: string
+}
+
+// The checklist arrives as raw JSON. The database only promises it is a list;
+// the app is the only thing that writes it, so the items are taken as they are.
+function checklistFromRow(value: unknown): ChecklistItem[] | undefined {
+  return Array.isArray(value) && value.length > 0 ? (value as ChecklistItem[]) : undefined
 }
 
 // The parts of state a failed save needs to put back.
@@ -185,7 +195,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         if (columnIds.length > 0) {
           const { data: cards, error: cardsError } = await supabase
             .from('cards')
-            .select('id, column_id, title, description, due_date, priority, labels, order, created_at')
+            .select('id, column_id, title, description, due_date, priority, labels, checklist, order, created_at')
             .in('column_id', columnIds)
             .order('order', { ascending: true })
           if (cardsError) return loadFailed(cardsError)
@@ -216,6 +226,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
                 dueDate: card.due_date ?? undefined,
                 priority: (card.priority as Priority) ?? undefined,
                 labels: (card.labels as LabelColor[]) ?? undefined,
+                checklist: checklistFromRow(card.checklist),
                 order: card.order,
                 createdAt: card.created_at,
               })),
@@ -330,6 +341,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
             due_date: card.dueDate ?? null,
             priority: card.priority ?? null,
             labels: card.labels ?? [],
+            checklist: card.checklist ?? [],
             order: card.order,
             created_at: card.createdAt,
           }))
@@ -469,6 +481,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
           due_date: details.dueDate ?? null,
           priority: details.priority ?? null,
           labels: details.labels ?? [],
+          checklist: details.checklist ?? [],
           order,
           created_at: createdAt,
         }),
@@ -493,6 +506,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
           ...(updates.dueDate !== undefined && { due_date: updates.dueDate ?? null }),
           ...(updates.priority !== undefined && { priority: updates.priority ?? null }),
           ...(updates.labels !== undefined && { labels: updates.labels ?? [] }),
+          ...(updates.checklist !== undefined && { checklist: updates.checklist ?? [] }),
         }).eq('id', cardId),
       ])
     },

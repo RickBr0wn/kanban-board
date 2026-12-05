@@ -47,6 +47,7 @@ A personal Kanban board web application for managing tasks and projects. Built i
 - [x] Due dates on cards
 - [x] Priority labels (Low / Medium / High / Critical)
 - [x] Color-coded labels / tags
+- [x] Checklists (subtasks), with progress such as 3/5 on the card ([#12](https://github.com/RickBr0wn/kanban-board/issues/12))
 
 ### Phase 3 — Persistence & Data
 
@@ -108,6 +109,7 @@ Card
   dueDate     date    (optional)
   priority    'low' | 'medium' | 'high' | 'critical'  (optional)
   labels      colour[] (red, orange, yellow, green, blue, purple)
+  checklist   { id, text, done }[]  (stored as JSON on the card)
   order       number
   createdAt   date
 ```
