@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { Board } from '@/lib/data'
 import { ThemeToggle } from './ThemeToggle'
 import { BackupMenu } from './BackupMenu'
+import { Enso } from './Enso'
 
 type Props = {
   boards: Board[]
@@ -27,6 +28,11 @@ export function BoardTabs({
 }: Props) {
   return (
     <div className="flex items-center gap-1 px-4 py-2 border-b border-slate-200 dark:border-slate-700 overflow-x-auto">
+      {/* The Kanso mark. Not a link: the home page sends signed-in users back here. */}
+      <div className="flex items-center gap-2 pr-3 mr-1 flex-shrink-0 border-r border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100">
+        <Enso className="h-5 w-5" />
+        <span className="hidden sm:inline font-semibold text-sm tracking-wide">Kanso</span>
+      </div>
       {boards.map((board) => (
         <div key={board.id} className="group relative flex-shrink-0">
           {renamingBoardId === board.id ? (

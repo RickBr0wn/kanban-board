@@ -19,7 +19,8 @@ type BoardStore = {
   userId: string | null
   setActiveBoard: (id: string) => void
   loadUserData: () => Promise<void>
-  signOut: () => Promise<void>
+  /** Resolves to true once signed out, false if signing out failed. */
+  signOut: () => Promise<boolean>
   addBoard: (title: string) => string
   renameBoard: (id: string, title: string) => void
   deleteBoard: (id: string) => void
@@ -275,9 +276,10 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       if (error) {
         console.error("Couldn't sign out", error)
         showToast("Couldn't sign out. Please try again.")
-        return
+        return false
       }
       set({ boards: [], activeBoardId: null })
+      return true
     },
 
     addBoard: (title) => {

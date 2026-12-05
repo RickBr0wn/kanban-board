@@ -170,7 +170,11 @@ export function KanbanBoard() {
         onDelete={deleteBoard}
         onAddBoard={handleAddBoard}
         onShowShortcuts={() => setShortcutsOpen(true)}
-        onSignOut={signOut}
+        onSignOut={async () => {
+          // A full page load, not a client-side route change, so nothing from
+          // the signed-in session is left in memory.
+          if (await signOut()) window.location.assign('/')
+        }}
       />
 
       <SearchBar

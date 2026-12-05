@@ -15,8 +15,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Kanban Board",
-  description: "Personal Kanban board for managing tasks and projects",
+  // Pages set their own title, shown as "Privacy | Kanso" and so on.
+  title: { default: "Kanso", template: "%s | Kanso" },
+  description: "A calm Kanban board for one person. Plan your work with nothing in the way.",
 };
 
 export default function RootLayout({

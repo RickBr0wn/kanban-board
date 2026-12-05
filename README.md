@@ -1,6 +1,8 @@
-# Kanban Board
+# Kanso
 
-A personal Kanban board for managing tasks across projects. Sign in with GitHub or Google, and your boards are saved to your account.
+A calm Kanban board for one person. Sign in with GitHub or Google, and your boards are saved to your account.
+
+The public home page is at `/`, and the board itself at `/board`.
 
 **Live site:** [kanban-board-rb26.vercel.app](https://kanban-board-rb26.vercel.app)
 
@@ -121,18 +123,22 @@ npm run test:watch  # Re-run the tests whenever a file changes
 
 ```
 app/                  Pages and layouts (Next.js App Router)
-  login/              Sign-in page
+  (site)/             Public pages: home, sign in, privacy and terms
+  board/              The board (signed in only)
   auth/callback/      Finishes sign-in after GitHub or Google
+  icon.svg            The ensō mark, used as the tab icon
 components/           The board, columns, cards and dialogs
+  site/               Header, footer and frame for the public pages
 hooks/                Keyboard shortcuts and theme
 lib/
   boardFilters.ts     Search and filter logic
+  routes.ts           Which pages need sign-in, used by proxy.ts
   dropTarget.ts       Works out where a dragged item lands
   data.ts             Shared types (Board, Column, Card)
   supabase/           Supabase clients for the browser and server
 store/                App state (Zustand): boards and toasts
 supabase/migrations/  Database tables and security rules
-proxy.ts              Runs before each request: refreshes the session, redirects signed-out users
+proxy.ts              Runs before each request: refreshes the session, sends visitors to the right page
 ```
 
 Tests sit next to the code they test, as `*.test.ts`.

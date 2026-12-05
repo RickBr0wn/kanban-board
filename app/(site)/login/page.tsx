@@ -1,6 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { Enso } from '@/components/Enso'
 
 export default function LoginPage() {
   async function signInWith(provider: 'github' | 'google') {
@@ -11,29 +13,41 @@ export default function LoginPage() {
     })
   }
 
+  const buttonClass =
+    'flex items-center justify-center gap-3 px-4 py-3 rounded-md text-sm font-medium transition-colors border border-kanso-ink/20 hover:border-kanso-ink/60 hover:bg-kanso-ink/5 dark:border-kanso-paper/25 dark:hover:border-kanso-paper/60 dark:hover:bg-kanso-paper/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kanso-indigo dark:focus-visible:outline-kanso-indigo-light'
+
   return (
-    <div className="min-h-screen bg-slate-900 flex items-center justify-center">
-      <div className="bg-slate-800 rounded-xl p-8 w-full max-w-sm shadow-2xl">
-        <h1 className="text-xl font-bold text-slate-100 mb-1">Kanban Board</h1>
-        <p className="text-sm text-slate-400 mb-8">Sign in to manage your boards</p>
-        <div className="flex flex-col gap-3">
-          <button
-            onClick={() => signInWith('github')}
-            className="flex items-center justify-center gap-3 px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-slate-100 rounded-lg transition-colors text-sm font-medium"
-          >
+    <main className="flex-1 flex flex-col items-center justify-center px-6 py-16">
+      <div className="w-full max-w-sm">
+        <Link
+          href="/"
+          aria-label="Kanso home"
+          className="inline-block rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-kanso-indigo dark:focus-visible:outline-kanso-indigo-light"
+        >
+          <Enso className="h-12 w-12" />
+        </Link>
+        <h1 className="mt-8 font-display text-3xl font-medium">Sign in to Kanso</h1>
+        <p className="mt-2 text-kanso-muted dark:text-kanso-paper/70">
+          Use your GitHub or Google account. Signing in for the first time creates your account.
+        </p>
+        <div className="mt-8 flex flex-col gap-3">
+          <button onClick={() => signInWith('github')} className={buttonClass}>
             <GithubIcon />
             Continue with GitHub
           </button>
-          <button
-            onClick={() => signInWith('google')}
-            className="flex items-center justify-center gap-3 px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-slate-100 rounded-lg transition-colors text-sm font-medium"
-          >
+          <button onClick={() => signInWith('google')} className={buttonClass}>
             <GoogleIcon />
             Continue with Google
           </button>
         </div>
+        <p className="mt-8 text-xs leading-relaxed text-kanso-muted dark:text-kanso-paper/60">
+          By signing in you agree to the{' '}
+          <Link href="/terms" className="underline underline-offset-2 hover:text-kanso-ink dark:hover:text-kanso-paper">terms of use</Link>{' '}
+          and{' '}
+          <Link href="/privacy" className="underline underline-offset-2 hover:text-kanso-ink dark:hover:text-kanso-paper">privacy policy</Link>.
+        </p>
       </div>
-    </div>
+    </main>
   )
 }
 
