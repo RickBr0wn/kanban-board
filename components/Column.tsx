@@ -9,7 +9,8 @@ import { KanbanCard } from './Card'
 import { CardModal } from './CardModal'
 
 export function KanbanColumn({ column }: { column: Column }) {
-  const { renameColumn, deleteColumn } = useBoardStore()
+  const { renameColumn, setColumnDone, deleteColumn } = useBoardStore()
+  const isDone = column.isDone ?? false
 
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState(column.title)
@@ -100,6 +101,27 @@ export function KanbanColumn({ column }: { column: Column }) {
           )}
         </div>
         <div className="flex items-center gap-1 ml-2">
+          <button
+            onClick={() => setColumnDone(column.id, !isDone)}
+            aria-pressed={isDone}
+            className={`p-1 rounded transition-colors ${
+              isDone
+                ? 'text-green-700 bg-green-100 dark:text-green-400 dark:bg-green-900/40'
+                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200 dark:text-slate-500 dark:hover:text-slate-200 dark:hover:bg-slate-700'
+            }`}
+            title={isDone ? 'Done column: due dates are not flagged. Click to undo.' : 'Mark as a done column'}
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+            >
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </button>
           <span className="text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 rounded-full px-2 py-0.5">
             {column.cards.length}
           </span>
@@ -130,7 +152,7 @@ export function KanbanColumn({ column }: { column: Column }) {
       >
         <div className="flex flex-col gap-2 min-h-8">
           {column.cards.map((card) => (
-            <KanbanCard key={card.id} card={card} />
+            <KanbanCard key={card.id} card={card} columnDone={isDone} />
           ))}
         </div>
       </SortableContext>
