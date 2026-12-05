@@ -1,89 +1,126 @@
 # Kanban Board
 
-A fast, responsive Kanban board application for personal task management. Built with modern web tooling and professional development practices.
+A personal Kanban board for managing tasks across projects. Sign in with GitHub or Google, and your boards are saved to your account.
+
+![The board in dark mode](docs/images/board-dark.png)
 
 ## Features
 
-- **Create & manage boards** — Organize separate projects
-- **Drag-and-drop cards** — Reorder tasks and move them between columns
-- **Persistent storage** — Data saved to localStorage (browser-based for now)
-- **Dark-mode first** — Clean, minimal design that stays out of the way
-- **Type-safe** — Full TypeScript support, catch errors early
+- **Boards, columns and cards:** create, rename and delete each of them, with a separate board per project.
+- **Drag and drop:** reorder cards, move them between columns, and reorder columns.
+- **Rich cards:** Markdown descriptions, due dates, priorities (Low, Medium, High, Critical) and colour labels.
+- **Search and filter:** find cards by text, label or priority.
+- **Keyboard shortcuts:** press `?` in the app to see them all.
+- **Light and dark mode:** dark by default, and your choice is remembered.
+- **Saved to your account:** data is stored in Supabase (PostgreSQL) and only you can see it.
+- **Safe saving:** changes appear straight away. If a save fails, the change is undone and a message explains what went wrong.
 
-See [REQUIREMENTS.md](./REQUIREMENTS.md) for the full feature roadmap and design philosophy.
+| Light mode | Editing a card |
+|---|---|
+| ![The board in light mode](docs/images/board-light.png) | ![The card editor](docs/images/card-modal.png) |
 
-## Tech Stack
+## Tech stack
 
-- **Framework:** Next.js 16 (App Router)
+- **Framework:** [Next.js 16](https://nextjs.org) (App Router) with React 19
 - **Language:** TypeScript
-- **Styling:** Tailwind CSS
-- **Drag & Drop:** @dnd-kit/core
-- **State Management:** Zustand
-- **Persistence:** localStorage (Phase 1)
+- **Styling:** Tailwind CSS 4
+- **Drag and drop:** [dnd-kit](https://dndkit.com)
+- **State:** [Zustand](https://zustand.docs.pmnd.rs)
+- **Database and sign-in:** [Supabase](https://supabase.com) (PostgreSQL, Row Level Security, GitHub and Google OAuth)
+- **Tests:** [Vitest](https://vitest.dev)
 
-## Getting Started
+## Getting started
 
 ### Prerequisites
 
-- Node.js 18+ (20+ recommended)
-- npm, yarn, pnpm, or bun
+- Node.js 22 or later
+- A free [Supabase](https://supabase.com) account
 
-### Database Setup
+### 1. Install
 
-The app stores its data in [Supabase](https://supabase.com). The tables and security rules live in `supabase/migrations/`, so you can rebuild the database from scratch.
+```bash
+git clone https://github.com/RickBr0wn/kanban-board.git
+cd kanban-board
+npm install
+```
+
+### 2. Set up the database
 
 1. Create a Supabase project.
-2. Open **SQL Editor** in the dashboard, paste in each file from `supabase/migrations/` in filename order, and run it.
-3. Copy `sample.env` to `.env.local` and fill in your project's URL and publishable key.
+2. Open **SQL Editor** in the dashboard. Paste in each file from `supabase/migrations/` in filename order, and run it. This creates the tables and the security rules that keep each user's data private.
 
 If you use the [Supabase CLI](https://supabase.com/docs/guides/cli), `supabase link` followed by `supabase db push` does step 2 for you.
 
-The migrations cover tables and security rules only. Sign-in settings are not stored in the database, so set them up by hand in the dashboard under **Authentication**: enable the GitHub and Google providers with their client IDs and secrets, and add your site's URL to the allowed redirect URLs.
+### 3. Set up sign-in
 
-### Installation & Development
+Sign-in settings are not stored in the database, so set them up by hand in the Supabase dashboard under **Authentication**:
+
+1. **Providers:** enable GitHub and Google, and enter the client ID and secret for each. Supabase's guides for [GitHub](https://supabase.com/docs/guides/auth/social-login/auth-github) and [Google](https://supabase.com/docs/guides/auth/social-login/auth-google) explain where to get them.
+2. **URL Configuration:** set the Site URL to `http://localhost:3000` and add `http://localhost:3000/auth/callback` to the Redirect URLs. When you deploy, add your live site's URL and its `/auth/callback` too.
+
+### 4. Add your keys
 
 ```bash
-# Install dependencies
-npm install
+cp sample.env .env.local
+```
 
-# Start the dev server
+Fill in `.env.local` with your project's URL and publishable key. `sample.env` explains where to find both. `.env.local` is ignored by git, so your keys are never committed.
+
+### 5. Run it
+
+```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to see the app.
+Open [http://localhost:3000](http://localhost:3000) and sign in.
 
-### Available Scripts
+![The sign-in page](docs/images/login.png)
+
+## Scripts
 
 ```bash
-npm run dev      # Start development server (hot reload)
-npm run build    # Build for production
-npm start        # Start production server
-npm run lint     # Run ESLint
+npm run dev         # Start the development server
+npm run build       # Build for production
+npm start           # Run the production build
+npm run lint        # Check the code with ESLint
+npm test            # Run the tests once
+npm run test:watch  # Re-run the tests whenever a file changes
 ```
 
-## Project Structure
+## Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `N` | Add a card to the first column |
+| `C` | Add a column |
+| `B` | New board |
+| `/` | Focus search |
+| `?` | Show shortcuts |
+| `Esc` | Close a dialog or form |
+
+## Project structure
 
 ```
-src/
-├── app/              # Next.js App Router pages and layouts
-├── components/       # React components (boards, columns, cards)
-└── lib/
-    └── store.ts      # Zustand state management
-public/              # Static assets
+app/                  Pages and layouts (Next.js App Router)
+  login/              Sign-in page
+  auth/callback/      Finishes sign-in after GitHub or Google
+components/           The board, columns, cards and dialogs
+hooks/                Keyboard shortcuts and theme
+lib/
+  boardFilters.ts     Search and filter logic
+  dropTarget.ts       Works out where a dragged item lands
+  data.ts             Shared types (Board, Column, Card)
+  supabase/           Supabase clients for the browser and server
+store/                App state (Zustand): boards and toasts
+supabase/migrations/  Database tables and security rules
+proxy.ts              Runs before each request: refreshes the session, redirects signed-out users
 ```
 
-## Development Workflow
+Tests sit next to the code they test, as `*.test.ts`.
 
-1. **Make changes** — Edit `.tsx` files; the dev server auto-refreshes
-2. **Type-check** — TypeScript catches errors as you type
-3. **Build & test** — Run `npm run build` before committing to catch issues
-4. **Commit** — Use conventional commits (e.g., "feat: add card labels")
+## Roadmap
 
-## Next Steps
-
-- See [REQUIREMENTS.md](./REQUIREMENTS.md) for the feature roadmap
-- Review the current milestone to understand what's being built
-- Run `npm run dev` and start exploring the codebase
+See [REQUIREMENTS.md](./REQUIREMENTS.md) for the full feature plan, and the [issues](https://github.com/RickBr0wn/kanban-board/issues) for what is being worked on.
 
 ## License
 
