@@ -13,7 +13,9 @@ import { CardModal } from './CardModal'
  * `column` may be filtered by search, so `totalCards` is passed in separately:
  * the number of cards really in the column, which the limit is checked against.
  */
-export function KanbanColumn({ column, totalCards }: { column: Column; totalCards: number }) {
+export function KanbanColumn({
+  column, totalCards, searchQuery = '',
+}: { column: Column; totalCards: number; searchQuery?: string }) {
   const { renameColumn, setColumnDone, setColumnLimit, deleteColumn, archiveColumnCards } = useBoardStore()
   const isDone = column.isDone ?? false
   const status = limitStatus(totalCards, column.cardLimit)
@@ -175,7 +177,7 @@ export function KanbanColumn({ column, totalCards }: { column: Column; totalCard
       >
         <div className="flex flex-col gap-2 min-h-8">
           {column.cards.map((card) => (
-            <KanbanCard key={card.id} card={card} columnDone={isDone} />
+            <KanbanCard key={card.id} card={card} columnDone={isDone} searchQuery={searchQuery} />
           ))}
         </div>
       </SortableContext>
