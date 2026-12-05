@@ -4,10 +4,8 @@ import { createClient } from '@/lib/supabase/client'
 import { dismissToast, showToast, TOAST_DURATION_MS } from '@/store/toastStore'
 import { restoreBoard, restoreCard, restoreColumn } from '@/lib/restore'
 import { isOffline, OFFLINE_SAVE_MESSAGE } from '@/lib/network'
+import { cardUpdateToRow, type CardDetails } from '@/lib/cardUpdate'
 import type { Board, Column, Card, ChecklistItem, Priority, LabelColor } from '@/lib/data'
-
-/** The parts of a card the user edits in the card modal. */
-type CardDetails = Pick<Card, 'title' | 'description' | 'dueDate' | 'priority' | 'labels' | 'checklist'>
 
 type BoardStore = {
   boards: Board[]
@@ -500,14 +498,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         })),
       }))
       save("Couldn't save your changes to the card.", before, [
-        db().from('cards').update({
-          ...(updates.title !== undefined && { title: updates.title }),
-          ...(updates.description !== undefined && { description: updates.description ?? null }),
-          ...(updates.dueDate !== undefined && { due_date: updates.dueDate ?? null }),
-          ...(updates.priority !== undefined && { priority: updates.priority ?? null }),
-          ...(updates.labels !== undefined && { labels: updates.labels ?? [] }),
-          ...(updates.checklist !== undefined && { checklist: updates.checklist ?? [] }),
-        }).eq('id', cardId),
+        db().from('cards').update(cardUpdateToRow(updates)).eq('id', cardId),
       ])
     },
 
