@@ -2,6 +2,8 @@
 
 A personal Kanban board for managing tasks across projects. Sign in with GitHub or Google, and your boards are saved to your account.
 
+**Live site:** [kanban-board-rb26.vercel.app](https://kanban-board-rb26.vercel.app)
+
 ![The board in dark mode](docs/images/board-dark.png)
 
 ## Features
@@ -55,7 +57,7 @@ If you use the [Supabase CLI](https://supabase.com/docs/guides/cli), `supabase l
 
 Sign-in settings are not stored in the database, so set them up by hand in the Supabase dashboard under **Authentication**:
 
-1. **Providers:** enable GitHub and Google, and enter the client ID and secret for each. Supabase's guides for [GitHub](https://supabase.com/docs/guides/auth/social-login/auth-github) and [Google](https://supabase.com/docs/guides/auth/social-login/auth-google) explain where to get them.
+1. **Providers:** enable GitHub and Google, and enter the client ID and secret for each. In GitHub and Google, the callback URL is your Supabase project's `https://<project-ref>.supabase.co/auth/v1/callback`, not your app's. Supabase's guides for [GitHub](https://supabase.com/docs/guides/auth/social-login/auth-github) and [Google](https://supabase.com/docs/guides/auth/social-login/auth-google) explain where to get them.
 2. **URL Configuration:** set the Site URL to `http://localhost:3000` and add `http://localhost:3000/auth/callback` to the Redirect URLs. When you deploy, add your live site's URL and its `/auth/callback` too.
 
 ### 4. Add your keys
@@ -75,6 +77,18 @@ npm run dev
 Open [http://localhost:3000](http://localhost:3000) and sign in.
 
 ![The sign-in page](docs/images/login.png)
+
+## Deploying
+
+The live site runs on [Vercel](https://vercel.com), connected to this GitHub repo. Every push to `main` deploys to production, and every pull request gets its own preview URL.
+
+To deploy your own copy:
+
+1. Import the repo at [vercel.com/new](https://vercel.com/new). Vercel detects Next.js, so the default build settings work.
+2. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` as environment variables. Variables starting with `NEXT_PUBLIC_` are built into the code, so redeploy after changing them.
+3. In Supabase under **Authentication > URL Configuration**, set the Site URL to your live address and add `https://<your-site>/auth/callback` to the Redirect URLs. Keep `http://localhost:3000/auth/callback` there too, or local sign-in stops working.
+
+Sign-in does not work on preview URLs unless you also add them to the Redirect URLs.
 
 ## Scripts
 
