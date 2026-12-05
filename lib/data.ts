@@ -20,6 +20,8 @@ export type Column = {
   order: number
   /** Cards here are finished, so their due dates are never shown as overdue. */
   isDone?: boolean
+  /** Most cards this column should hold. Only a warning: never blocks a card. */
+  cardLimit?: number
   cards: Card[]
 }
 

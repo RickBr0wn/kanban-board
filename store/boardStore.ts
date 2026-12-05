@@ -21,6 +21,7 @@ type BoardStore = {
   addColumn: (boardId: string, title: string) => void
   renameColumn: (columnId: string, title: string) => void
   setColumnDone: (columnId: string, isDone: boolean) => void
+  setColumnLimit: (columnId: string, cardLimit: number | null) => void
   deleteColumn: (columnId: string) => void
   addCard: (columnId: string, details: { title: string; description?: string; dueDate?: string; priority?: Priority; labels?: LabelColor[] }) => void
   updateCard: (cardId: string, updates: Partial<Pick<Card, 'title' | 'description' | 'dueDate' | 'priority' | 'labels'>>) => void
@@ -31,7 +32,14 @@ type BoardStore = {
 
 // Rows as they come back from Supabase. These mirror the tables in
 // supabase/migrations, which use snake_case names.
-type ColumnRow = { id: string; board_id: string; title: string; order: number; is_done: boolean }
+type ColumnRow = {
+  id: string
+  board_id: string
+  title: string
+  order: number
+  is_done: boolean
+  card_limit: number | null
+}
 type CardRow = {
   id: string
   column_id: string
@@ -167,7 +175,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       if (boardIds.length > 0) {
         const { data: cols, error: colsError } = await supabase
           .from('columns')
-          .select('id, board_id, title, order, is_done')
+          .select('id, board_id, title, order, is_done, card_limit')
           .in('board_id', boardIds)
           .order('order', { ascending: true })
         if (colsError) return loadFailed(colsError)
@@ -197,6 +205,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
             title: c.title,
             order: c.order,
             isDone: c.is_done,
+            cardLimit: c.card_limit ?? undefined,
             cards: cardsData
               .filter((card) => card.column_id === c.id)
               .map((card) => ({
@@ -301,7 +310,14 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       ]
       if (columns.length > 0) {
         steps.push(() => supabase.from('columns').insert(
-          columns.map((c) => ({ id: c.id, board_id: c.boardId, title: c.title, order: c.order, is_done: c.isDone ?? false }))
+          columns.map((c) => ({
+            id: c.id,
+            board_id: c.boardId,
+            title: c.title,
+            order: c.order,
+            is_done: c.isDone ?? false,
+            card_limit: c.cardLimit ?? null,
+          }))
         ))
       }
       if (cards.length > 0) {
@@ -385,6 +401,19 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       }))
       save("Couldn't update the column.", before, [
         db().from('columns').update({ is_done: isDone }).eq('id', columnId),
+      ])
+    },
+
+    setColumnLimit: (columnId, cardLimit) => {
+      const before = snapshot()
+      set((state) => ({
+        boards: state.boards.map((b) => ({
+          ...b,
+          columns: b.columns.map((c) => (c.id === columnId ? { ...c, cardLimit: cardLimit ?? undefined } : c)),
+        })),
+      }))
+      save("Couldn't update the column's card limit.", before, [
+        db().from('columns').update({ card_limit: cardLimit }).eq('id', columnId),
       ])
     },
 

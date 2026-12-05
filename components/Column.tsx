@@ -1,16 +1,22 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useBoardStore } from '@/store/boardStore'
 import type { Column } from '@/lib/data'
+import { limitStatus, MAX_CARD_LIMIT, parseLimitInput, type LimitStatus } from '@/lib/columnLimit'
 import { KanbanCard } from './Card'
 import { CardModal } from './CardModal'
 
-export function KanbanColumn({ column }: { column: Column }) {
-  const { renameColumn, setColumnDone, deleteColumn } = useBoardStore()
+/**
+ * `column` may be filtered by search, so `totalCards` is passed in separately:
+ * the number of cards really in the column, which the limit is checked against.
+ */
+export function KanbanColumn({ column, totalCards }: { column: Column; totalCards: number }) {
+  const { renameColumn, setColumnDone, setColumnLimit, deleteColumn } = useBoardStore()
   const isDone = column.isDone ?? false
+  const status = limitStatus(totalCards, column.cardLimit)
 
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState(column.title)
@@ -47,7 +53,7 @@ export function KanbanColumn({ column }: { column: Column }) {
       style={style}
       className={`flex flex-col w-72 flex-shrink-0 bg-slate-50 dark:bg-slate-800 rounded-xl p-3 gap-2 ${
         isDragging ? 'opacity-40' : ''
-      }`}
+      } ${status === 'over' ? 'ring-2 ring-red-500/70 dark:ring-red-500/60' : ''}`}
     >
       {/* Header */}
       <div className="flex items-center justify-between px-1 mb-1">
@@ -122,9 +128,12 @@ export function KanbanColumn({ column }: { column: Column }) {
               <polyline points="20 6 9 17 4 12" />
             </svg>
           </button>
-          <span className="text-xs text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 rounded-full px-2 py-0.5">
-            {column.cards.length}
-          </span>
+          <CardLimitBadge
+            count={totalCards}
+            limit={column.cardLimit}
+            status={status}
+            onChange={(limit) => setColumnLimit(column.id, limit)}
+          />
           <button
             onClick={() => deleteColumn(column.id)}
             className="p-1 text-slate-500 hover:text-red-400 rounded transition-colors"
@@ -168,5 +177,85 @@ export function KanbanColumn({ column }: { column: Column }) {
         <CardModal mode="create" columnId={column.id} onClose={() => setAddCardModalOpen(false)} />
       )}
     </div>
+  )
+}
+
+const BADGE_STYLE: Record<LimitStatus, string> = {
+  none:  'text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-700',
+  under: 'text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-700',
+  at:    'text-amber-800 bg-amber-100 dark:text-amber-300 dark:bg-amber-900/40',
+  over:  'text-red-700 bg-red-100 dark:text-red-300 dark:bg-red-900/50',
+}
+
+const BADGE_TITLE: Record<LimitStatus, string> = {
+  none:  'Click to set a card limit',
+  under: 'Click to change the card limit',
+  at:    'This column is full. Click to change the limit.',
+  over:  'Over the card limit. Click to change it.',
+}
+
+/**
+ * The card count in the column header. Shows "2 / 3" when the column has a
+ * limit, coloured amber when full and red when over. Click it to type a limit;
+ * an empty box removes the limit.
+ */
+function CardLimitBadge({
+  count, limit, status, onChange,
+}: { count: number; limit?: number; status: LimitStatus; onChange: (limit: number | null) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const parsed = parseLimitInput(draft)
+  // Set on Escape, so the blur that can follow when the box disappears doesn't save.
+  const cancelled = useRef(false)
+
+  function startEditing() {
+    setDraft(limit === undefined ? '' : String(limit))
+    cancelled.current = false
+    setEditing(true)
+  }
+
+  function save() {
+    if (cancelled.current) return
+    setEditing(false)
+    // A bad value is dropped, leaving the limit as it was.
+    if (parsed === 'invalid' || parsed === (limit ?? null)) return
+    onChange(parsed)
+  }
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        type="text"
+        inputMode="numeric"
+        aria-label="Card limit (leave empty for no limit)"
+        placeholder="Max"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => e.target.select()}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') save()
+          if (e.key === 'Escape') {
+            cancelled.current = true
+            setEditing(false)
+          }
+        }}
+        title={`Most cards this column should hold, 1 to ${MAX_CARD_LIMIT}. Leave empty for no limit.`}
+        className={`w-12 px-1.5 py-0.5 text-xs text-center rounded-full outline-none bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-slate-100 border ${
+          parsed === 'invalid' ? 'border-red-500' : 'border-blue-500'
+        }`}
+      />
+    )
+  }
+
+  return (
+    <button
+      onClick={startEditing}
+      title={BADGE_TITLE[status]}
+      className={`text-xs rounded-full px-2 py-0.5 tabular-nums transition-colors hover:ring-1 hover:ring-slate-400 dark:hover:ring-slate-500 ${BADGE_STYLE[status]}`}
+    >
+      {limit === undefined ? count : `${count} / ${limit}`}
+    </button>
   )
 }
