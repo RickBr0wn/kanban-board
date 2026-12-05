@@ -4,24 +4,9 @@ import { useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useBoardStore } from '@/store/boardStore'
-import type { Card, LabelColor, Priority } from '@/lib/data'
+import type { Card } from '@/lib/data'
+import { DUE_DATE_BADGE, LABEL_BG, PRIORITY_BADGE } from '@/lib/colors'
 import { CardModal } from './CardModal'
-
-const LABEL_BG: Record<LabelColor, string> = {
-  red:    'bg-red-500',
-  orange: 'bg-orange-500',
-  yellow: 'bg-yellow-400',
-  green:  'bg-green-500',
-  blue:   'bg-blue-500',
-  purple: 'bg-purple-500',
-}
-
-const PRIORITY_BADGE: Record<Priority, string> = {
-  low:      'text-slate-400 bg-slate-700',
-  medium:   'text-sky-400 bg-sky-900/40',
-  high:     'text-orange-400 bg-orange-900/40',
-  critical: 'text-red-400 bg-red-900/40',
-}
 
 function getDueDateStyle(dueDate: string): { label: string; classes: string } {
   const [y, m, d] = dueDate.split('-').map(Number)
@@ -30,10 +15,10 @@ function getDueDateStyle(dueDate: string): { label: string; classes: string } {
   today.setHours(0, 0, 0, 0)
   const diffDays = Math.ceil((due.getTime() - today.getTime()) / 86_400_000)
   const label = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(due)
-  if (diffDays < 0)  return { label: `${label} · Overdue`, classes: 'text-red-400 bg-red-900/30' }
-  if (diffDays === 0) return { label: `${label} · Today`,   classes: 'text-yellow-400 bg-yellow-900/30' }
-  if (diffDays <= 3)  return { label,                        classes: 'text-orange-400 bg-orange-900/30' }
-  return               { label,                              classes: 'text-slate-400 bg-slate-700' }
+  if (diffDays < 0)  return { label: `${label} · Overdue`, classes: DUE_DATE_BADGE.overdue }
+  if (diffDays === 0) return { label: `${label} · Today`,   classes: DUE_DATE_BADGE.today }
+  if (diffDays <= 3)  return { label,                        classes: DUE_DATE_BADGE.soon }
+  return               { label,                              classes: DUE_DATE_BADGE.later }
 }
 
 export function KanbanCard({ card }: { card: Card }) {

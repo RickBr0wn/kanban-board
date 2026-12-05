@@ -4,24 +4,7 @@ import { useState, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { useBoardStore } from '@/store/boardStore'
 import type { Card, Priority, LabelColor } from '@/lib/data'
-
-type PriorityOption = { value: Priority; label: string; classes: string }
-
-const PRIORITY_OPTIONS: PriorityOption[] = [
-  { value: 'low',      label: 'Low',      classes: 'text-slate-300 bg-slate-700' },
-  { value: 'medium',   label: 'Medium',   classes: 'text-sky-400 bg-sky-900/40' },
-  { value: 'high',     label: 'High',     classes: 'text-orange-400 bg-orange-900/40' },
-  { value: 'critical', label: 'Critical', classes: 'text-red-400 bg-red-900/40' },
-]
-
-const LABEL_OPTIONS: { value: LabelColor; bg: string }[] = [
-  { value: 'red',    bg: 'bg-red-500' },
-  { value: 'orange', bg: 'bg-orange-500' },
-  { value: 'yellow', bg: 'bg-yellow-400' },
-  { value: 'green',  bg: 'bg-green-500' },
-  { value: 'blue',   bg: 'bg-blue-500' },
-  { value: 'purple', bg: 'bg-purple-500' },
-]
+import { LABEL_BG, LABEL_COLORS, PRIORITY_BADGE, PRIORITY_OPTIONS } from '@/lib/colors'
 
 function formatDateForInput(iso: string): string {
   return iso.slice(0, 10)
@@ -114,13 +97,13 @@ export function CardModal(props: CardModalProps) {
           <div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Labels</p>
             <div className="flex gap-2">
-              {LABEL_OPTIONS.map(({ value, bg }) => (
+              {LABEL_COLORS.map((value) => (
                 <button
                   key={value}
                   onClick={() => toggleLabel(value)}
-                  className={`h-7 w-12 rounded ${bg} transition-all ${
+                  className={`h-7 w-12 rounded ${LABEL_BG[value]} transition-all ${
                     labels.includes(value)
-                      ? 'opacity-100 ring-2 ring-white ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-800'
+                      ? 'opacity-100 ring-2 ring-slate-900 dark:ring-white ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-800'
                       : 'opacity-40 hover:opacity-70'
                   }`}
                 />
@@ -136,9 +119,9 @@ export function CardModal(props: CardModalProps) {
                 <button
                   key={p.value}
                   onClick={() => togglePriority(p.value)}
-                  className={`px-3 py-1 text-xs font-medium rounded-full transition-all ${p.classes} ${
+                  className={`px-3 py-1 text-xs font-medium rounded-full transition-all ${PRIORITY_BADGE[p.value]} ${
                     priority === p.value
-                      ? 'ring-2 ring-white ring-offset-1 ring-offset-slate-50 dark:ring-offset-slate-800'
+                      ? 'ring-2 ring-slate-900 dark:ring-white ring-offset-1 ring-offset-slate-50 dark:ring-offset-slate-800'
                       : 'opacity-50 hover:opacity-80'
                   }`}
                 >

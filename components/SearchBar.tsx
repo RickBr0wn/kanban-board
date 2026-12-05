@@ -1,24 +1,7 @@
 'use client'
 
 import type { LabelColor, Priority } from '@/lib/data'
-
-const LABEL_COLORS: LabelColor[] = ['red', 'orange', 'yellow', 'green', 'blue', 'purple']
-
-const LABEL_BG: Record<LabelColor, string> = {
-  red: 'bg-red-500',
-  orange: 'bg-orange-500',
-  yellow: 'bg-yellow-400',
-  green: 'bg-green-500',
-  blue: 'bg-blue-500',
-  purple: 'bg-purple-500',
-}
-
-const PRIORITY_OPTIONS: { value: Priority; label: string; light: string; dark: string }[] = [
-  { value: 'low',      label: 'Low',      light: 'text-slate-600 bg-slate-200',    dark: 'dark:text-slate-300 dark:bg-slate-700' },
-  { value: 'medium',   label: 'Medium',   light: 'text-sky-700 bg-sky-100',        dark: 'dark:text-sky-400 dark:bg-sky-900/40' },
-  { value: 'high',     label: 'High',     light: 'text-orange-700 bg-orange-100',  dark: 'dark:text-orange-400 dark:bg-orange-900/40' },
-  { value: 'critical', label: 'Critical', light: 'text-red-700 bg-red-100',        dark: 'dark:text-red-400 dark:bg-red-900/40' },
-]
+import { LABEL_BG, LABEL_COLORS, PRIORITY_BADGE, PRIORITY_OPTIONS } from '@/lib/colors'
 
 type Props = {
   searchQuery: string
@@ -77,7 +60,7 @@ export function SearchBar({
           <button
             key={p.value}
             onClick={() => onTogglePriority(p.value)}
-            className={`px-2 py-0.5 text-xs font-medium rounded-full ${p.light} ${p.dark} transition-all ${
+            className={`px-2 py-0.5 text-xs font-medium rounded-full ${PRIORITY_BADGE[p.value]} transition-all ${
               filterPriorities.includes(p.value)
                 ? 'opacity-100 ring-1 ring-current'
                 : 'opacity-45 hover:opacity-75'
