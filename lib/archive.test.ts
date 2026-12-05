@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import type { Board, Card, Column } from '@/lib/data'
 import {
-  archiveInBoards, archivedCount, archivedGroups, nextOrder, removeArchived, restoreArchived, splitArchived,
-  unarchiveInBoards,
+  archiveColumnInBoards, archiveInBoards, archivedCount, archivedGroups, nextOrder, nextOrderInColumn,
+  removeArchived, restoreArchived, splitArchived, unarchiveColumnInBoards, unarchiveInBoards,
 } from '@/lib/archive'
 
 function card(id: string, order: number, extra: Partial<Card> = {}, columnId = 'todo'): Card {
@@ -114,5 +114,62 @@ describe('archivedGroups and archivedCount', () => {
 
   it('counts every archived card on the board', () => {
     expect(archivedCount(b)).toBe(3)
+  })
+})
+
+describe('nextOrderInColumn', () => {
+  it('counts archived cards, so a new card goes above them too', () => {
+    // On the board: nothing. Archived: positions 0 and 1. A new card must not take 0.
+    expect(nextOrderInColumn(column('done', [], [card('x', 0), card('y', 1)]))).toBe(2)
+  })
+})
+
+describe('archiveColumnInBoards and unarchiveColumnInBoards', () => {
+  const start = [board([column('done', [card('a', 0), card('b', 1)], [card('old', 5, { archivedAt: 'x' })])])]
+
+  it('archives every card in the column and returns them as they were', () => {
+    const result = archiveColumnInBoards(start, 'done', '2026-12-05T00:00:00Z')!
+    const done = result.boards[0].columns[0]
+    expect(done.cards).toEqual([])
+    expect(done.archivedCards?.map((c) => c.id)).toEqual(['old', 'a', 'b'])
+    expect(done.archivedCards?.[1].archivedAt).toBe('2026-12-05T00:00:00Z')
+    expect(result.archived.map((c) => c.id)).toEqual(['a', 'b'])
+    expect('archivedAt' in result.archived[0]).toBe(false)
+  })
+
+  it('returns null for an empty or missing column', () => {
+    expect(archiveColumnInBoards([board([column('done', [])])], 'done', 'x')).toBeNull()
+    expect(archiveColumnInBoards(start, 'gone', 'x')).toBeNull()
+  })
+
+  it('undo puts the cards back in order, leaving older archived cards archived', () => {
+    const { boards: archived, archived: cards } = archiveColumnInBoards(start, 'done', 'x')!
+    const done = unarchiveColumnInBoards(archived, 'done', cards)![0].columns[0]
+    expect(done.cards.map((c) => c.id)).toEqual(['a', 'b'])
+    expect(done.archivedCards?.map((c) => c.id)).toEqual(['old'])
+  })
+
+  it('undo merges with a card added since, by position', () => {
+    const { boards: archived, archived: cards } = archiveColumnInBoards(start, 'done', 'x')!
+    // A card added after archiving takes a position above every card, archived or not.
+    const added = card('new', nextOrderInColumn(archived[0].columns[0]), {}, 'done')
+    expect(added.order).toBe(6)
+    const withNew = archived.map((b) => ({
+      ...b,
+      columns: b.columns.map((c) => ({ ...c, cards: [added] })),
+    }))
+    const done = unarchiveColumnInBoards(withNew, 'done', cards)![0].columns[0]
+    expect(done.cards.map((c) => c.id)).toEqual(['a', 'b', 'new'])
+  })
+
+  it('undo skips cards restored or deleted in the meantime', () => {
+    const { boards: archived, archived: cards } = archiveColumnInBoards(start, 'done', 'x')!
+    const withoutA = removeArchived(archived, 'a')!
+    const done = unarchiveColumnInBoards(withoutA, 'done', cards)![0].columns[0]
+    expect(done.cards.map((c) => c.id)).toEqual(['b'])
+  })
+
+  it('undo returns null if the column has gone', () => {
+    expect(unarchiveColumnInBoards([board([])], 'done', [])).toBeNull()
   })
 })

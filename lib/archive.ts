@@ -10,6 +10,15 @@ export function nextOrder(cards: Card[]): number {
   return cards.reduce((max, c) => Math.max(max, c.order + 1), 0)
 }
 
+/**
+ * The position for a new card at the bottom of a column. Counts archived cards
+ * too, so a card added while others are archived never shares a position with
+ * them when they come back (e.g. after undoing "archive all").
+ */
+export function nextOrderInColumn(column: Column): number {
+  return nextOrder([...column.cards, ...(column.archivedCards ?? [])])
+}
+
 /** Splits a column's cards into those on the board and those archived. */
 export function splitArchived(cards: Card[]): { cards: Card[]; archivedCards: Card[] } {
   return {
@@ -67,7 +76,7 @@ export function unarchiveInBoards(boards: Board[], cardId: string): { boards: Bo
     columns: b.columns.map((c) => {
       const card = c.archivedCards?.find((k) => k.id === cardId)
       if (!card) return c
-      order = nextOrder(c.cards)
+      order = nextOrderInColumn(c)
       // Leave archivedAt off entirely rather than setting it to undefined.
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { archivedAt, ...rest } = card
@@ -102,6 +111,58 @@ export function restoreArchived(boards: Board[], card: Card): Board[] | null {
     ...b,
     columns: b.columns.map((c) =>
       c.id === card.columnId ? { ...c, archivedCards: [...(c.archivedCards ?? []), card] } : c
+    ),
+  }))
+}
+
+/**
+ * Archives every card on the board in one column. Returns the new boards and
+ * the cards that were archived (as they were, for Undo), or null if the column
+ * has gone or has no cards.
+ */
+export function archiveColumnInBoards(
+  boards: Board[], columnId: string, archivedAt: string
+): { boards: Board[]; archived: Card[] } | null {
+  const column = boards.flatMap((b) => b.columns).find((c) => c.id === columnId)
+  if (!column || column.cards.length === 0) return null
+  const archived = column.cards
+  const result = boards.map((b) => ({
+    ...b,
+    columns: b.columns.map((c) =>
+      c.id !== columnId
+        ? c
+        : {
+            ...c,
+            cards: [],
+            archivedCards: [...(c.archivedCards ?? []), ...archived.map((k) => ({ ...k, archivedAt }))],
+          }
+    ),
+  }))
+  return { boards: result, archived }
+}
+
+/**
+ * Undoes archiveColumnInBoards: takes the cards back out of the archive and
+ * merges them with any cards added since, sorted by position. Cards that are
+ * no longer archived (restored or deleted meanwhile) are left alone. Returns
+ * null if the column has gone.
+ */
+export function unarchiveColumnInBoards(boards: Board[], columnId: string, cards: Card[]): Board[] | null {
+  const column = boards.flatMap((b) => b.columns).find((c) => c.id === columnId)
+  if (!column) return null
+  const stillArchived = new Set((column.archivedCards ?? []).map((k) => k.id))
+  const back = cards.filter((k) => stillArchived.has(k.id))
+  const backIds = new Set(back.map((k) => k.id))
+  return boards.map((b) => ({
+    ...b,
+    columns: b.columns.map((c) =>
+      c.id !== columnId
+        ? c
+        : {
+            ...c,
+            cards: [...c.cards, ...back].sort((x, y) => x.order - y.order),
+            archivedCards: (c.archivedCards ?? []).filter((k) => !backIds.has(k.id)),
+          }
     ),
   }))
 }
