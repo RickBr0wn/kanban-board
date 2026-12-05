@@ -23,6 +23,10 @@ const board: Board = {
           dueDate: '2026-12-10',
           priority: 'high',
           labels: ['red', 'blue'],
+          checklist: [
+            { id: 'i1', text: 'Unit tests', done: true },
+            { id: 'i2', text: 'Integration tests', done: false },
+          ],
           order: 0,
           createdAt: '2026-02-01T00:00:00.000Z',
         },
@@ -49,6 +53,10 @@ describe('toExportFile', () => {
     expect(file.boards[0].columns[0].isDone).toBe(false)
     expect(file.boards[0].columns[1].cardLimit).toBe(5)
     expect('cardLimit' in file.boards[0].columns[0]).toBe(false)
+    expect(file.boards[0].columns[0].cards[0].checklist).toEqual([
+      { text: 'Unit tests', done: true },
+      { text: 'Integration tests', done: false },
+    ])
   })
 })
 
@@ -107,6 +115,9 @@ describe('parseExportFile', () => {
     ['a bad isDone', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].isDone = 'yes' }],
     ['a card limit of zero', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cardLimit = 0 }],
     ['a card limit that is not a number', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cardLimit = '3' }],
+    ['a checklist that is not a list', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cards[0].checklist = 'tick' }],
+    ['a checklist item with no text', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cards[0].checklist[0].text = ' ' }],
+    ['a checklist item with a bad done', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cards[0].checklist[0].done = 'yes' }],
     ['a bad due date', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cards[0].dueDate = '10/12/2026' }],
     ['an unknown label', (f: ReturnType<typeof validFile>) => { f.boards[0].columns[0].cards[0].labels = ['pink'] }],
     ['a missing creation date', (f: ReturnType<typeof validFile>) => { delete f.boards[0].columns[0].cards[0].createdAt }],
@@ -124,6 +135,7 @@ describe('parseExportFile', () => {
     card.labels = ['red', 'red']
     card.description = null
     card.priority = null
+    card.checklist = null
     const result = parseExportFile(JSON.stringify(file))
     if (!result.ok) throw new Error(result.error)
     expect(result.boards[0].columns[0].cards[0]).toEqual({
@@ -164,6 +176,11 @@ describe('toNewBoards', () => {
     })
     expect(imported.columns[1].isDone).toBe(true)
     expect(imported.columns[1].cardLimit).toBe(5)
+    expect(imported.columns[0].cards[0].checklist?.map(({ text, done }) => ({ text, done }))).toEqual([
+      { text: 'Unit tests', done: true },
+      { text: 'Integration tests', done: false },
+    ])
+    expect(imported.columns[0].cards[1].checklist).toBeUndefined()
     expect(imported.columns[0].cardLimit).toBeUndefined()
   })
 

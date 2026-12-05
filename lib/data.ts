@@ -1,6 +1,13 @@
 export type Priority = 'low' | 'medium' | 'high' | 'critical'
 export type LabelColor = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple'
 
+/** One subtask in a card's checklist. The id only needs to be unique within the card. */
+export type ChecklistItem = {
+  id: string
+  text: string
+  done: boolean
+}
+
 export type Card = {
   id: string
   columnId: string
@@ -9,6 +16,7 @@ export type Card = {
   dueDate?: string
   priority?: Priority
   labels?: LabelColor[]
+  checklist?: ChecklistItem[]
   order: number
   createdAt: string
 }

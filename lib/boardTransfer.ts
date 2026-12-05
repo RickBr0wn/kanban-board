@@ -1,5 +1,6 @@
 import type { Board, Card, Column, LabelColor, Priority } from './data'
 import { isValidLimit, MAX_CARD_LIMIT } from './columnLimit'
+import { MAX_ITEM_LENGTH, MAX_ITEMS } from './checklist'
 
 // Export boards to a JSON file and read them back in, as a simple backup.
 //
@@ -22,6 +23,8 @@ export type ExportedCard = {
   dueDate?: string
   priority?: Priority
   labels?: LabelColor[]
+  /** Checklist items without their ids; import gives them new ones. */
+  checklist?: { text: string; done: boolean }[]
   createdAt: string
 }
 
@@ -63,6 +66,7 @@ export function toExportFile(boards: Board[], now: Date): ExportFile {
           ...(card.dueDate && { dueDate: card.dueDate }),
           ...(card.priority && { priority: card.priority }),
           ...(card.labels?.length && { labels: card.labels }),
+          ...(card.checklist?.length && { checklist: card.checklist.map(({ text, done }) => ({ text, done })) }),
           createdAt: card.createdAt,
         })),
       })),
@@ -134,6 +138,27 @@ function readCard(value: unknown, where: string): ExportedCard {
     if (!ok) throw new InvalidFile(`${where} has a label that isn't one of ${LABELS.join(', ')}.`)
     const labels = [...new Set(value.labels as LabelColor[])]
     if (labels.length > 0) card.labels = labels
+  }
+
+  if (value.checklist !== undefined && value.checklist !== null) {
+    if (!Array.isArray(value.checklist)) throw new InvalidFile(`${where} has a checklist that isn't a list.`)
+    if (value.checklist.length > MAX_ITEMS) {
+      throw new InvalidFile(`${where} has more than ${MAX_ITEMS} checklist items.`)
+    }
+    const checklist = value.checklist.map((item, i) => {
+      const itemWhere = `${where}, checklist item ${i + 1}`
+      if (!isObject(item) || typeof item.text !== 'string' || item.text.trim() === '') {
+        throw new InvalidFile(`${itemWhere} has no text.`)
+      }
+      if (item.text.trim().length > MAX_ITEM_LENGTH) {
+        throw new InvalidFile(`${itemWhere} is longer than ${MAX_ITEM_LENGTH} characters.`)
+      }
+      if (item.done !== undefined && typeof item.done !== 'boolean') {
+        throw new InvalidFile(`${itemWhere} has a "done" that isn't true or false.`)
+      }
+      return { text: item.text.trim(), done: item.done === true }
+    })
+    if (checklist.length > 0) card.checklist = checklist
   }
 
   return card
@@ -221,8 +246,9 @@ export function toNewBoards(exported: ExportedBoard[], makeId: () => string, now
           order: columnIndex,
           isDone: c.isDone,
           cardLimit: c.cardLimit,
-          cards: c.cards.map((card, cardIndex): Card => ({
+          cards: c.cards.map(({ checklist, ...card }, cardIndex): Card => ({
             ...card,
+            ...(checklist && { checklist: checklist.map((item) => ({ ...item, id: makeId() })) }),
             id: makeId(),
             columnId,
             order: cardIndex,

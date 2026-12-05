@@ -3,8 +3,10 @@
 import { useState, useEffect } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { useBoardStore } from '@/store/boardStore'
-import type { Card, Priority, LabelColor } from '@/lib/data'
+import type { Card, ChecklistItem, Priority, LabelColor } from '@/lib/data'
 import { LABEL_BG, LABEL_COLORS, PRIORITY_BADGE, PRIORITY_OPTIONS } from '@/lib/colors'
+import { cleanChecklist } from '@/lib/checklist'
+import { ChecklistEditor } from './ChecklistEditor'
 
 function formatDateForInput(iso: string): string {
   return iso.slice(0, 10)
@@ -23,6 +25,7 @@ export function CardModal(props: CardModalProps) {
   const [dueDate, setDueDate] = useState(isEdit && props.card.dueDate ? formatDateForInput(props.card.dueDate) : '')
   const [priority, setPriority] = useState<Priority | undefined>(isEdit ? props.card.priority : undefined)
   const [labels, setLabels] = useState<LabelColor[]>(isEdit ? (props.card.labels ?? []) : [])
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(isEdit ? (props.card.checklist ?? []) : [])
   const [preview, setPreview] = useState(false)
 
   const { onClose } = props
@@ -42,6 +45,9 @@ export function CardModal(props: CardModalProps) {
       dueDate: dueDate || undefined,
       priority,
       labels: labels.length > 0 ? labels : undefined,
+      // Always a list, even an empty one: updateCard skips fields that are
+      // undefined, so removing every item must send [] to be saved.
+      checklist: cleanChecklist(checklist),
     }
     if (isEdit) {
       updateCard(props.card.id, details)
@@ -151,6 +157,8 @@ export function CardModal(props: CardModalProps) {
               )}
             </div>
           </div>
+
+          <ChecklistEditor items={checklist} onChange={setChecklist} />
 
           {/* Description */}
           <div>
