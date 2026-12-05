@@ -6,7 +6,8 @@ import { restoreBoard, restoreCard, restoreColumn } from '@/lib/restore'
 import { isOffline, OFFLINE_SAVE_MESSAGE } from '@/lib/network'
 import { cardUpdateToRow, type CardDetails } from '@/lib/cardUpdate'
 import {
-  archiveInBoards, nextOrder, removeArchived, restoreArchived, splitArchived, unarchiveInBoards,
+  archiveColumnInBoards, archiveInBoards, nextOrderInColumn, removeArchived, restoreArchived, splitArchived,
+  unarchiveColumnInBoards, unarchiveInBoards,
 } from '@/lib/archive'
 import type { Board, Column, Card, ChecklistItem, Priority, LabelColor } from '@/lib/data'
 
@@ -31,6 +32,7 @@ type BoardStore = {
   updateCard: (cardId: string, updates: Partial<CardDetails>) => void
   deleteCard: (cardId: string) => void
   archiveCard: (cardId: string) => void
+  archiveColumnCards: (columnId: string) => void
   restoreArchivedCard: (cardId: string) => void
   deleteArchivedCard: (cardId: string) => void
   moveCard: (cardId: string, toColumnId: string, toIndex: number) => void
@@ -481,9 +483,10 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       if (!column) return
       const id = crypto.randomUUID()
       const createdAt = new Date().toISOString()
-      // One past the highest position, not the number of cards: deleting or
-      // archiving leaves gaps, and the count could match a card that's still there.
-      const order = nextOrder(column.cards)
+      // One past the highest position (archived cards included), not the number
+      // of cards: deleting or archiving leaves gaps, and the count could match
+      // a card that's still there or one that comes back from the archive.
+      const order = nextOrderInColumn(column)
       const newCard: Card = { id, columnId, order, createdAt, ...details }
       set((state) => ({
         boards: state.boards.map((b) => ({
@@ -576,6 +579,40 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         ])
       }
       showToast(`Archived card “${original.title}”`, { kind: 'info', action: { label: 'Undo', onClick: undo } })
+    },
+
+    archiveColumnCards: (columnId) => {
+      const before = snapshot()
+      const column = before.boards.flatMap((b) => b.columns).find((c) => c.id === columnId)
+      const archivedAt = new Date().toISOString()
+      const result = archiveColumnInBoards(before.boards, columnId, archivedAt)
+      if (!column || !result) return
+      const ids = result.archived.map((k) => k.id)
+      set({ boards: result.boards })
+      // By id, so only the cards that were on screen are archived (not, say,
+      // one just added in another tab).
+      save("Couldn't archive the cards.", before, [
+        db().from('cards').update({ archived_at: archivedAt }).in('id', ids),
+      ])
+
+      const undo = () => {
+        const restored = unarchiveColumnInBoards(get().boards, columnId, result.archived)
+        if (!restored) return
+        const backIds = ids.filter((id) =>
+          restored.some((b) => b.columns.some((c) => c.cards.some((k) => k.id === id)))
+        )
+        if (backIds.length === 0) return
+        const beforeUndo = snapshot()
+        set({ boards: restored })
+        save("Couldn't undo the archive.", beforeUndo, [
+          db().from('cards').update({ archived_at: null }).in('id', backIds),
+        ])
+      }
+      const count = ids.length
+      showToast(`Archived ${count} card${count === 1 ? '' : 's'} from “${column.title}”`, {
+        kind: 'info',
+        action: { label: 'Undo', onClick: undo },
+      })
     },
 
     restoreArchivedCard: (cardId) => {
