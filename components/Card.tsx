@@ -7,12 +7,27 @@ import { useBoardStore } from '@/store/boardStore'
 import type { Card } from '@/lib/data'
 import { DUE_DATE_BADGE, LABEL_BG, PRIORITY_BADGE } from '@/lib/colors'
 import { getDueDateStatus } from '@/lib/dueDate'
-import { checklistProgress } from '@/lib/checklist'
+import { checklistProgress, toggleItem } from '@/lib/checklist'
 import { CardModal } from './CardModal'
 
+/**
+ * Spread onto a control inside the card so pressing it doesn't reach the card
+ * itself. The card listens for pointer presses (to start a mouse drag) and key
+ * presses (Space or Enter start a keyboard drag), so both are stopped here.
+ * Each control stops its own click too, because a click on the card opens
+ * the modal.
+ */
+const stopCardEvents = {
+  onPointerDown: (e: React.PointerEvent) => e.stopPropagation(),
+  onKeyDown: (e: React.KeyboardEvent) => e.stopPropagation(),
+}
+
 export function KanbanCard({ card, columnDone = false }: { card: Card; columnDone?: boolean }) {
-  const { deleteCard } = useBoardStore()
+  const { deleteCard, updateCard } = useBoardStore()
   const [modalOpen, setModalOpen] = useState(false)
+  // Whether this card's checklist is open on the card face. Only kept while
+  // the page is open: every card starts collapsed.
+  const [checklistOpen, setChecklistOpen] = useState(false)
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
@@ -70,9 +85,13 @@ export function KanbanCard({ card, columnDone = false }: { card: Card; columnDon
                 </span>
               )}
               {checklist.total > 0 && (
-                <span
-                  title={`${checklist.done} of ${checklist.total} checklist items done`}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full tabular-nums ${
+                <button
+                  type="button"
+                  {...stopCardEvents}
+                  onClick={(e) => { e.stopPropagation(); setChecklistOpen((open) => !open) }}
+                  aria-expanded={checklistOpen}
+                  title={`${checklist.done} of ${checklist.total} checklist items done. Click to ${checklistOpen ? 'hide' : 'show'} the list`}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full tabular-nums hover:ring-1 hover:ring-slate-400 ${
                     checklistComplete
                       ? 'text-green-700 bg-green-100 dark:text-green-400 dark:bg-green-900/40'
                       : 'text-slate-600 bg-slate-100 dark:text-slate-300 dark:bg-slate-600'
@@ -83,14 +102,41 @@ export function KanbanCard({ card, columnDone = false }: { card: Card; columnDon
                     <polyline points="8 12 11 15 16 9" />
                   </svg>
                   {checklist.done}/{checklist.total}
-                </span>
+                </button>
               )}
             </div>
+          )}
+
+          {/* Each tick saves straight away, unlike the modal's draft-then-Save. */}
+          {checklistOpen && card.checklist && card.checklist.length > 0 && (
+            <ul {...stopCardEvents} onClick={(e) => e.stopPropagation()} className="mt-2 space-y-1 cursor-default">
+              {card.checklist.map((item) => (
+                <li key={item.id}>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={item.done}
+                      onChange={() => updateCard(card.id, { checklist: toggleItem(card.checklist ?? [], item.id) })}
+                      className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 accent-blue-600 cursor-pointer"
+                    />
+                    <span
+                      className={`text-xs leading-snug break-words min-w-0 ${
+                        item.done
+                          ? 'text-slate-400 dark:text-slate-500 line-through'
+                          : 'text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {item.text}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
 
         <button
-          onPointerDown={(e) => e.stopPropagation()}
+          {...stopCardEvents}
           onClick={(e) => { e.stopPropagation(); deleteCard(card.id) }}
           className="absolute top-2 right-2 p-1 text-slate-500 hover:text-red-400 rounded opacity-0 group-hover:opacity-100 transition-opacity"
           title="Delete card"
