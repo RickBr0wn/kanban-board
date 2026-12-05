@@ -73,7 +73,7 @@ export function BoardTabs({
       >
         + New Board
       </button>
-      <div className="ml-auto flex-shrink-0">
+      <div className="ml-auto flex flex-shrink-0 items-center gap-1">
         <BackupMenu boards={boards} activeBoard={boards.find((b) => b.id === activeBoardId)} />
         <button
           onClick={onShowShortcuts}
