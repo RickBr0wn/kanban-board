@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { arrayMove } from '@dnd-kit/sortable'
 import { createClient } from '@/lib/supabase/client'
-import { showToast } from '@/store/toastStore'
+import { dismissToast, showToast, TOAST_DURATION_MS } from '@/store/toastStore'
+import { restoreBoard, restoreCard, restoreColumn } from '@/lib/restore'
 import type { Board, Column, Card, Priority, LabelColor } from '@/lib/data'
 
 type BoardStore = {
@@ -58,8 +59,10 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   }
 
   // Runs the database requests for a change that is already on screen.
-  // If any of them fails, puts the screen back how it was and tells the user.
-  async function save(failureMessage: string, before: Snapshot, requests: DbRequest[]) {
+  // If any of them fails, puts the screen back and tells the user. `rollback`
+  // is either the state from before the change, or a function that undoes
+  // just this change (used when other changes may have happened since).
+  async function save(failureMessage: string, rollback: Snapshot | (() => void), requests: DbRequest[]) {
     try {
       const results = await Promise.all(requests)
       const failed = results.find((r) => r.error)
@@ -68,8 +71,49 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     } catch (err) {
       console.error(failureMessage, err)
     }
-    set(before)
+    if (typeof rollback === 'function') rollback()
+    else set(rollback)
     showToast(failureMessage)
+  }
+
+  // Deletes waiting for their undo window to end, so sign-out can finish them.
+  const pendingDeletes = new Set<() => Promise<void>>()
+
+  // Deletes in two steps, so the user can change their mind:
+  //   1. The item is already gone from the screen (the caller did that).
+  //   2. The database delete waits until the undo toast closes.
+  // "Undo" cancels step 2 and calls `restore`, so the database never changes.
+  // If the tab closes before step 2, nothing is deleted: the safe way to fail.
+  function deleteWithUndo(options: {
+    message: string
+    failureMessage: string
+    restore: () => boolean
+    request: () => DbRequest
+  }) {
+    let finished = false
+    let toastId = ''
+
+    const commit = async () => {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      pendingDeletes.delete(commit)
+      dismissToast(toastId)
+      await save(options.failureMessage, () => options.restore(), [options.request()])
+    }
+
+    const undo = () => {
+      if (finished) return
+      // Can't go back (e.g. its column was deleted too): let the delete finish.
+      if (!options.restore()) return
+      finished = true
+      clearTimeout(timer)
+      pendingDeletes.delete(commit)
+    }
+
+    const timer = setTimeout(commit, TOAST_DURATION_MS)
+    pendingDeletes.add(commit)
+    toastId = showToast(options.message, { kind: 'info', action: { label: 'Undo', onClick: undo } })
   }
 
   return {
@@ -165,6 +209,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     },
 
     signOut: async () => {
+      // Finish any deletes still in their undo window while signed in.
+      // After sign-out the database would refuse them.
+      await Promise.all([...pendingDeletes].map((commit) => commit()))
       const { error } = await db().auth.signOut()
       if (error) {
         console.error("Couldn't sign out", error)
@@ -200,7 +247,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     },
 
     deleteBoard: (id) => {
-      const before = snapshot()
+      const index = get().boards.findIndex((b) => b.id === id)
+      if (index === -1) return
+      const deleted = get().boards[index]
       set((state) => {
         const remaining = state.boards.filter((b) => b.id !== id)
         return {
@@ -208,9 +257,15 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
           activeBoardId: remaining.length > 0 ? remaining[remaining.length - 1].id : null,
         }
       })
-      save("Couldn't delete the board.", before, [
-        db().from('boards').delete().eq('id', id),
-      ])
+      deleteWithUndo({
+        message: `Deleted board “${deleted.title}”`,
+        failureMessage: "Couldn't delete the board.",
+        restore: () => {
+          set((state) => ({ boards: restoreBoard(state.boards, deleted, index), activeBoardId: deleted.id }))
+          return true
+        },
+        request: () => db().from('boards').delete().eq('id', id),
+      })
     },
 
     addColumn: (boardId, title) => {
@@ -257,16 +312,32 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     },
 
     deleteColumn: (columnId) => {
-      const before = snapshot()
+      const board = get().boards.find((b) => b.columns.some((c) => c.id === columnId))
+      if (!board) return
+      const index = board.columns.findIndex((c) => c.id === columnId)
+      const deleted = board.columns[index]
       set((state) => ({
         boards: state.boards.map((b) => ({
           ...b,
           columns: b.columns.filter((c) => c.id !== columnId),
         })),
       }))
-      save("Couldn't delete the column.", before, [
-        db().from('columns').delete().eq('id', columnId),
-      ])
+      const cardCount = deleted.cards.length
+      deleteWithUndo({
+        message:
+          cardCount === 0
+            ? `Deleted column “${deleted.title}”`
+            : `Deleted column “${deleted.title}” and ${cardCount} card${cardCount === 1 ? '' : 's'}`,
+        failureMessage: "Couldn't delete the column.",
+        restore: () => {
+          const restored = restoreColumn(get().boards, deleted, index)
+          if (!restored) return false
+          set({ boards: restored })
+          return true
+        },
+        // The database also deletes the column's cards (on delete cascade).
+        request: () => db().from('columns').delete().eq('id', columnId),
+      })
     },
 
     addCard: (columnId, details) => {
@@ -321,7 +392,10 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     },
 
     deleteCard: (cardId) => {
-      const before = snapshot()
+      const column = get().boards.flatMap((b) => b.columns).find((c) => c.cards.some((card) => card.id === cardId))
+      if (!column) return
+      const index = column.cards.findIndex((card) => card.id === cardId)
+      const deleted = column.cards[index]
       set((state) => ({
         boards: state.boards.map((b) => ({
           ...b,
@@ -331,9 +405,17 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
           })),
         })),
       }))
-      save("Couldn't delete the card.", before, [
-        db().from('cards').delete().eq('id', cardId),
-      ])
+      deleteWithUndo({
+        message: `Deleted card “${deleted.title}”`,
+        failureMessage: "Couldn't delete the card.",
+        restore: () => {
+          const restored = restoreCard(get().boards, deleted, index)
+          if (!restored) return false
+          set({ boards: restored })
+          return true
+        },
+        request: () => db().from('cards').delete().eq('id', cardId),
+      })
     },
 
     moveCard: (cardId, toColumnId, toIndex) => {
