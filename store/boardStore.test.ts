@@ -21,6 +21,7 @@ type RecordedRequest = {
 const fakeDb = vi.hoisted(() => ({
   requests: [] as RecordedRequest[],
   nextError: null as unknown,
+  signedOut: false,
 }))
 
 vi.mock('@/lib/supabase/client', () => {
@@ -47,13 +48,19 @@ vi.mock('@/lib/supabase/client', () => {
         update: (payload: unknown) => request(table, 'update', payload),
         delete: () => request(table, 'delete'),
       }),
+      auth: {
+        signOut: async () => {
+          fakeDb.signedOut = true
+          return { error: null }
+        },
+      },
     }),
   }
 })
 
 // Imported after the mock above, so the store gets the fake client.
 import { useBoardStore } from '@/store/boardStore'
-import { useToastStore } from '@/store/toastStore'
+import { useToastStore, TOAST_DURATION_MS } from '@/store/toastStore'
 
 // ---------------------------------------------------------------------------
 // Test data: one board with three columns.
@@ -116,6 +123,7 @@ function upsertedRows(columnId: string) {
 beforeEach(() => {
   fakeDb.requests = []
   fakeDb.nextError = null
+  fakeDb.signedOut = false
   useBoardStore.setState({ boards: [makeBoard()], activeBoardId: 'board', userId: 'user', isLoading: false })
   useToastStore.setState({ toasts: [] })
   // The store logs failed saves on purpose. Keep the test output quiet.
@@ -286,5 +294,119 @@ describe('when a save fails', () => {
     await flushSaves()
     expect(cardIds('doing')).toEqual(['a', 'd', 'e'])
     expect(useToastStore.getState().toasts).toHaveLength(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Deleting with undo
+//
+// A delete leaves the screen straight away, but the database delete waits
+// until the undo toast closes. These tests use fake timers to skip the wait.
+// ---------------------------------------------------------------------------
+
+describe('deleting with undo', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    // Finish any deletes a test left waiting, so they can't leak into the next test.
+    return async () => {
+      await vi.runAllTimersAsync()
+      vi.useRealTimers()
+    }
+  })
+
+  const toasts = () => useToastStore.getState().toasts
+  const deletes = () => fakeDb.requests.filter((r) => r.action === 'delete')
+  /** Clicks the Undo button on the newest toast, like the Toaster does. */
+  function clickUndo() {
+    const toast = toasts()[toasts().length - 1]
+    toast.action!.onClick()
+    useToastStore.getState().dismissToast(toast.id)
+  }
+  /** Lets the undo window run out, then waits for the save. */
+  async function waitForUndoWindow() {
+    await vi.advanceTimersByTimeAsync(TOAST_DURATION_MS)
+  }
+
+  it('removes a card from the screen straight away, but not from the database yet', () => {
+    store().deleteCard('b')
+    expect(cardIds('todo')).toEqual(['a', 'c'])
+    expect(deletes()).toHaveLength(0)
+  })
+
+  it('shows a toast with an Undo button', () => {
+    store().deleteCard('b')
+    expect(toasts().map((t) => [t.message, t.kind, t.action?.label])).toEqual([['Deleted card “Card b”', 'info', 'Undo']])
+  })
+
+  it('deletes the card from the database when the undo window ends', async () => {
+    store().deleteCard('b')
+    await waitForUndoWindow()
+    expect(deletes()).toEqual([{ table: 'cards', action: 'delete', payload: undefined, filters: { id: 'b' } }])
+    expect(toasts()).toHaveLength(0)
+  })
+
+  it('puts the card back in the same place on undo, and never touches the database', async () => {
+    store().deleteCard('b')
+    clickUndo()
+    expect(cardIds('todo')).toEqual(['a', 'b', 'c'])
+    await waitForUndoWindow()
+    expect(deletes()).toHaveLength(0)
+  })
+
+  it('restores a column with all its cards on undo', async () => {
+    store().deleteColumn('doing')
+    expect(columnIds()).toEqual(['todo', 'done'])
+    expect(toasts()[0].message).toBe('Deleted column “Doing” and 2 cards')
+    clickUndo()
+    expect(columnIds()).toEqual(['todo', 'doing', 'done'])
+    expect(cardIds('doing')).toEqual(['d', 'e'])
+    await waitForUndoWindow()
+    expect(deletes()).toHaveLength(0)
+  })
+
+  it('restores a board and switches back to it on undo', () => {
+    useBoardStore.setState({
+      boards: [makeBoard(), { id: 'other', title: 'Other', createdAt: '', columns: [] }],
+      activeBoardId: 'board',
+    })
+    store().deleteBoard('board')
+    expect(store().boards.map((b) => b.id)).toEqual(['other'])
+    clickUndo()
+    expect(store().boards.map((b) => b.id)).toEqual(['board', 'other'])
+    expect(store().activeBoardId).toBe('board')
+  })
+
+  it('keeps other changes made during the undo window', () => {
+    store().deleteCard('b')
+    store().moveCard('d', 'done', 0)
+    clickUndo()
+    expect(cardIds('todo')).toEqual(['a', 'b', 'c'])
+    expect(cardIds('done')).toEqual(['d'])
+  })
+
+  it('cannot undo a card whose column was deleted too, so the card delete still happens', async () => {
+    store().deleteCard('d')
+    store().deleteColumn('doing')
+    // Undo the card (the older toast). Its column is gone, so it can't come back.
+    const cardToast = toasts()[0]
+    cardToast.action!.onClick()
+    expect(columnIds()).toEqual(['todo', 'done'])
+    await waitForUndoWindow()
+    expect(deletes().map((r) => r.table).sort()).toEqual(['cards', 'columns'])
+  })
+
+  it('puts the card back with an error toast if the database delete fails', async () => {
+    fakeDb.nextError = { message: 'network down' }
+    store().deleteCard('b')
+    await waitForUndoWindow()
+    expect(cardIds('todo')).toEqual(['a', 'b', 'c'])
+    expect(toasts().map((t) => [t.message, t.kind])).toEqual([["Couldn't delete the card.", 'error']])
+  })
+
+  it('finishes waiting deletes before signing out', async () => {
+    store().deleteCard('b')
+    await store().signOut()
+    expect(deletes()).toHaveLength(1)
+    expect(fakeDb.signedOut).toBe(true)
   })
 })
