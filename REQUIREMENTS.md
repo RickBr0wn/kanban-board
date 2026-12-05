@@ -54,6 +54,7 @@ A personal Kanban board web application for managing tasks and projects. Built i
 - [x] Database storage (PostgreSQL via Supabase or similar)
 - [x] User authentication (sign in with GitHub / Google)
 - [x] Data scoped to logged-in user
+- [x] Export and import boards as JSON, as a simple backup ([#15](https://github.com/RickBr0wn/kanban-board/issues/15))
 
 ### Phase 4 — Polish
 

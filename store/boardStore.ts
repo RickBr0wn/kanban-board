@@ -17,6 +17,7 @@ type BoardStore = {
   addBoard: (title: string) => string
   renameBoard: (id: string, title: string) => void
   deleteBoard: (id: string) => void
+  importBoards: (boards: Board[]) => Promise<boolean>
   addColumn: (boardId: string, title: string) => void
   renameColumn: (columnId: string, title: string) => void
   setColumnDone: (columnId: string, isDone: boolean) => void
@@ -277,6 +278,71 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         },
         request: () => db().from('boards').delete().eq('id', id),
       })
+    },
+
+    importBoards: async (boards) => {
+      if (isOffline()) {
+        showToast("You're offline, so the import didn't happen.")
+        return false
+      }
+      const supabase = db()
+      const userId = get().userId
+      const columns = boards.flatMap((b) => b.columns)
+      const cards = columns.flatMap((c) => c.cards)
+      const boardIds = boards.map((b) => b.id)
+      const failureMessage = "Couldn't import the boards."
+
+      // One step at a time: the database only accepts a column once its board
+      // exists, and a card once its column exists. Each step is a single request.
+      const steps: (() => DbRequest)[] = [
+        () => supabase.from('boards').insert(
+          boards.map((b) => ({ id: b.id, title: b.title, created_at: b.createdAt, user_id: userId }))
+        ),
+      ]
+      if (columns.length > 0) {
+        steps.push(() => supabase.from('columns').insert(
+          columns.map((c) => ({ id: c.id, board_id: c.boardId, title: c.title, order: c.order, is_done: c.isDone ?? false }))
+        ))
+      }
+      if (cards.length > 0) {
+        steps.push(() => supabase.from('cards').insert(
+          cards.map((card) => ({
+            id: card.id,
+            column_id: card.columnId,
+            title: card.title,
+            description: card.description ?? null,
+            due_date: card.dueDate ?? null,
+            priority: card.priority ?? null,
+            labels: card.labels ?? [],
+            order: card.order,
+            created_at: card.createdAt,
+          }))
+        ))
+      }
+
+      try {
+        for (const step of steps) {
+          const { error } = await step()
+          if (error) throw error
+        }
+      } catch (err) {
+        console.error(failureMessage, err)
+        // There is no transaction across requests, so undo by hand: deleting
+        // the boards also deletes any columns and cards already saved
+        // (on delete cascade). If this fails too, a partial board is left behind
+        // and shows up on the next reload.
+        const { error } = await supabase.from('boards').delete().in('id', boardIds)
+        if (error) console.error("Couldn't clean up a failed import", error)
+        showToast(failureMessage)
+        return false
+      }
+
+      set((state) => ({ boards: [...state.boards, ...boards], activeBoardId: boards[0]?.id ?? state.activeBoardId }))
+      showToast(
+        boards.length === 1 ? `Imported board “${boards[0].title}”` : `Imported ${boards.length} boards`,
+        { kind: 'info' }
+      )
+      return true
     },
 
     addColumn: (boardId, title) => {

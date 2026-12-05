@@ -30,6 +30,7 @@ import { DragPreview } from './DragPreview'
 import { SearchBar } from './SearchBar'
 import { ShortcutsModal } from './ShortcutsModal'
 import { CardModal } from './CardModal'
+import { importFromFile } from './BackupMenu'
 
 // While dragging a column, only other columns count as drop targets.
 const collisionDetection: CollisionDetection = (args) => {
@@ -131,6 +132,12 @@ export function KanbanBoard() {
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-500 transition-colors text-sm"
           >
             Create your first board
+          </button>
+          <button
+            onClick={importFromFile}
+            className="block mx-auto mt-3 text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition-colors"
+          >
+            or import from a file
           </button>
         </div>
       </div>
