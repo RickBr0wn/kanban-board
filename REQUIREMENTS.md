@@ -167,5 +167,5 @@ Remaining work is tracked in the [GitHub issues](https://github.com/RickBr0wn/ka
 
 - [x] Should the app support multiple boards, or just one? **Multiple, shown as tabs above the board.**
 - [x] What drag-and-drop behaviour is expected when reordering columns? **Drag a column by its handle to move it left or right. Cards keep their order inside it.**
-- [ ] Should cards have file attachments eventually?
+- [x] Should cards have file attachments eventually? **No. Link to files from the card description instead. Storing files would mean hosting anything users upload, cleaning up files the database can't delete for you, and fitting them into backups, which is too much for a one-person board.**
 - [x] How does the app know a card is finished, so it stops showing as overdue? **A column can be marked as done, and cards in it are never flagged as overdue ([#13](https://github.com/RickBr0wn/kanso/issues/13)).**
