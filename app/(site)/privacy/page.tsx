@@ -27,8 +27,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Each card’s history.</strong> When a card was moved between columns, edited,
-          archived or restored, so you can see it on the card. It records which fields changed,
-          and the name of a checklist item you ticked, but not the old values.
+          archived or restored, so you can see it on the card. It records the names of the
+          columns a card moved between, which fields an edit changed and the name of a checklist
+          item you ticked or unticked. It does not keep what a field said before you changed it.
         </li>
         <li>
           <strong>Your theme.</strong> Whether you chose light or dark mode is kept in your
