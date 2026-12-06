@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { useBoardStore } from '@/store/boardStore'
 import type { Card, ChecklistItem, Priority, LabelColor } from '@/lib/data'
@@ -8,6 +8,7 @@ import { LABEL_BG, LABEL_COLORS, PRIORITY_BADGE, PRIORITY_OPTIONS } from '@/lib/
 import { cleanChecklist } from '@/lib/checklist'
 import { ChecklistEditor } from './ChecklistEditor'
 import { CardActivity } from './CardActivity'
+import { Modal } from './Modal'
 
 function formatDateForInput(iso: string): string {
   return iso.slice(0, 10)
@@ -30,14 +31,6 @@ export function CardModal(props: CardModalProps) {
   const [preview, setPreview] = useState(false)
 
   const { onClose } = props
-
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
 
   function save() {
     const details = {
@@ -69,14 +62,8 @@ export function CardModal(props: CardModalProps) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
-      onPointerDown={onClose}
-    >
-      <div
-        className="bg-slate-50 dark:bg-slate-800 rounded-xl w-full max-w-lg shadow-2xl flex flex-col max-h-[90vh]"
-        onPointerDown={(e) => e.stopPropagation()}
-      >
+    <Modal label={isEdit ? 'Edit card' : 'New card'} onClose={onClose}>
+      <div className="bg-slate-50 dark:bg-slate-800 rounded-xl w-full max-w-lg shadow-2xl flex flex-col max-h-[90vh]">
         {/* Title */}
         <div className="flex items-start gap-3 p-5 border-b border-slate-200 dark:border-slate-700">
           <textarea
@@ -84,15 +71,17 @@ export function CardModal(props: CardModalProps) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Card title"
+            aria-label="Card title"
             rows={1}
             onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }}
             className="flex-1 text-base font-semibold bg-transparent text-slate-900 dark:text-slate-100 resize-none outline-none leading-snug placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal"
           />
           <button
             onClick={onClose}
+            aria-label="Close"
             className="flex-shrink-0 p-1 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded transition-colors"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
@@ -102,12 +91,14 @@ export function CardModal(props: CardModalProps) {
         <div className="overflow-y-auto p-5 space-y-5">
           {/* Labels */}
           <div>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Labels</p>
-            <div className="flex gap-2">
+            <p id="card-labels-heading" className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Labels</p>
+            <div className="flex gap-2" role="group" aria-labelledby="card-labels-heading">
               {LABEL_COLORS.map((value) => (
                 <button
                   key={value}
                   onClick={() => toggleLabel(value)}
+                  aria-label={`${value} label`}
+                  aria-pressed={labels.includes(value)}
                   className={`h-7 w-12 rounded ${LABEL_BG[value]} transition-all ${
                     labels.includes(value)
                       ? 'opacity-100 ring-2 ring-slate-900 dark:ring-white ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-800'
@@ -120,12 +111,13 @@ export function CardModal(props: CardModalProps) {
 
           {/* Priority */}
           <div>
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Priority</p>
-            <div className="flex flex-wrap gap-2">
+            <p id="card-priority-heading" className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Priority</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-labelledby="card-priority-heading">
               {PRIORITY_OPTIONS.map((p) => (
                 <button
                   key={p.value}
                   onClick={() => togglePriority(p.value)}
+                  aria-pressed={priority === p.value}
                   className={`px-3 py-1 text-xs font-medium rounded-full transition-all ${PRIORITY_BADGE[p.value]} ${
                     priority === p.value
                       ? 'ring-2 ring-slate-900 dark:ring-white ring-offset-1 ring-offset-slate-50 dark:ring-offset-slate-800'
@@ -144,6 +136,7 @@ export function CardModal(props: CardModalProps) {
             <div className="flex items-center gap-2">
               <input
                 type="date"
+                aria-label="Due date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 className="px-3 py-1.5 text-sm bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-300 dark:border-slate-600 outline-none focus:border-blue-500 [color-scheme:light] dark:[color-scheme:dark]"
@@ -187,6 +180,7 @@ export function CardModal(props: CardModalProps) {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Add a description… (supports markdown)"
+                aria-label="Description"
                 rows={4}
                 className="w-full px-3 py-2 text-sm bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-slate-100 rounded-lg border border-slate-200 dark:border-slate-600 outline-none focus:border-blue-500 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none"
               />
@@ -225,6 +219,6 @@ export function CardModal(props: CardModalProps) {
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }
