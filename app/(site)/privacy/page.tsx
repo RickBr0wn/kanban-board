@@ -8,7 +8,7 @@ const CONTACT = 'info@rickbrown.co.uk'
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="5 December 2026">
+    <LegalPage title="Privacy policy" updated="6 December 2026">
       <p>
         Kanso is a small, independently run app. This page explains what it stores about you, why,
         and how to have it removed.
@@ -24,6 +24,11 @@ export default function PrivacyPage() {
         <li>
           <strong>Your boards.</strong> Everything you add: boards, columns and cards, including
           descriptions, due dates, priorities, labels and checklists.
+        </li>
+        <li>
+          <strong>Each card’s history.</strong> When a card was moved between columns, edited,
+          archived or restored, so you can see it on the card. It records which fields changed,
+          and the name of a checklist item you ticked, but not the old values.
         </li>
         <li>
           <strong>Your theme.</strong> Whether you chose light or dark mode is kept in your
@@ -52,11 +57,12 @@ export default function PrivacyPage() {
       <h2>Getting your data, or deleting it</h2>
       <p>
         You can export any board, or all of them, as a JSON file from the Backup menu in the app,
-        and delete any board yourself at any time.
+        and delete any board yourself at any time. The export does not include card history.
+        Deleting a card, column or board deletes its history too.
       </p>
       <p>
         To delete your whole account, email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> from the
-        address you sign in with. Deleting an account deletes every board, column and card in it.
+        address you sign in with. Deleting an account deletes every board, column and card in it, and their history.
       </p>
 
       <h2>Changes</h2>
