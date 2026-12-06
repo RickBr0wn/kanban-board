@@ -14,7 +14,7 @@ import type { Board, Card } from '@/lib/data'
 
 type RecordedRequest = {
   table: string
-  action: 'insert' | 'upsert' | 'update' | 'delete'
+  action: 'insert' | 'upsert' | 'update' | 'delete' | 'rpc'
   payload?: unknown
   filters: Record<string, unknown>
 }
@@ -26,6 +26,8 @@ const fakeDb = vi.hoisted(() => ({
   /** Tables whose requests fail even when nextError is null. */
   failingTables: new Set<string>(),
   signedOut: false,
+  /** Rows a select on each table returns, for refreshBoards. */
+  rows: {} as Record<string, unknown[]>,
 }))
 
 vi.mock('@/lib/supabase/client', () => {
@@ -46,9 +48,25 @@ vi.mock('@/lib/supabase/client', () => {
     return builder
   }
 
+  // A select: every filter is accepted and ignored; it answers with fakeDb.rows.
+  function select(table: string) {
+    const builder = {
+      order: () => builder,
+      in: () => builder,
+      eq: () => builder,
+      overrideTypes: () => builder,
+      then(resolve: (r: { data: unknown[]; error: null }) => unknown) {
+        return Promise.resolve({ data: fakeDb.rows[table] ?? [], error: null }).then(resolve)
+      },
+    }
+    return builder
+  }
+
   return {
     createClient: () => ({
+      rpc: (name: string, args: unknown) => request(name, 'rpc', args),
       from: (table: string) => ({
+        select: () => select(table),
         insert: (payload: unknown) => request(table, 'insert', payload),
         upsert: (payload: unknown) => request(table, 'upsert', payload),
         update: (payload: unknown) => request(table, 'update', payload),
@@ -115,16 +133,12 @@ function flushSaves() {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** The upsert sent for a column, as [id, column_id, order] rows. */
-function upsertedRows(columnId: string) {
+/** The card ids sent to set_card_positions for a column, in their new order. */
+function positionsSent(columnId: string) {
   const req = fakeDb.requests.find(
-    (r) => r.action === 'upsert' && (r.payload as { column_id: string }[]).some((row) => row.column_id === columnId)
+    (r) => r.table === 'set_card_positions' && (r.payload as { p_column_id: string }).p_column_id === columnId
   )
-  return (req?.payload as { id: string; column_id: string; order: number }[] | undefined)?.map((row) => [
-    row.id,
-    row.column_id,
-    row.order,
-  ])
+  return (req?.payload as { p_card_ids: string[] } | undefined)?.p_card_ids
 }
 
 beforeEach(() => {
@@ -133,6 +147,7 @@ beforeEach(() => {
   fakeDb.nextError = null
   fakeDb.failingTables = new Set()
   fakeDb.signedOut = false
+  fakeDb.rows = {}
   useBoardStore.setState({ boards: [makeBoard()], activeBoardId: 'board', userId: 'user', isLoading: false })
   useToastStore.setState({ toasts: [] })
   // The store logs failed saves on purpose. Keep the test output quiet.
@@ -157,11 +172,7 @@ describe('moveCard within a column', () => {
   it('saves the new order of the column in one request', () => {
     store().moveCard('a', 'todo', 2)
     expect(fakeDb.requests).toHaveLength(1)
-    expect(upsertedRows('todo')).toEqual([
-      ['b', 'todo', 0],
-      ['c', 'todo', 1],
-      ['a', 'todo', 2],
-    ])
+    expect(positionsSent('todo')).toEqual(['b', 'c', 'a'])
   })
 })
 
@@ -202,15 +213,13 @@ describe('moveCard between columns', () => {
   it('saves both columns, with the moved card under its new column', () => {
     store().moveCard('b', 'doing', 1)
     expect(fakeDb.requests).toHaveLength(2)
-    expect(upsertedRows('todo')).toEqual([
-      ['a', 'todo', 0],
-      ['c', 'todo', 1],
-    ])
-    expect(upsertedRows('doing')).toEqual([
-      ['d', 'doing', 0],
-      ['b', 'doing', 1],
-      ['e', 'doing', 2],
-    ])
+    expect(positionsSent('todo')).toEqual(['a', 'c'])
+    expect(positionsSent('doing')).toEqual(['d', 'b', 'e'])
+  })
+
+  it('never upserts, so a card deleted elsewhere cannot come back', () => {
+    store().moveCard('b', 'doing', 1)
+    expect(fakeDb.requests.every((r) => r.action === 'rpc')).toBe(true)
   })
 })
 
@@ -246,12 +255,11 @@ describe('moveColumn', () => {
   it('saves the new position of every column in one request', () => {
     store().moveColumn('board', 'done', 0)
     expect(fakeDb.requests).toHaveLength(1)
-    const rows = fakeDb.requests[0].payload as { id: string; order: number }[]
-    expect(rows.map((row) => [row.id, row.order])).toEqual([
-      ['done', 0],
-      ['todo', 1],
-      ['doing', 2],
-    ])
+    expect(fakeDb.requests[0]).toMatchObject({
+      table: 'set_column_positions',
+      action: 'rpc',
+      payload: { p_board_id: 'board', p_column_ids: ['done', 'todo', 'doing'] },
+    })
   })
 
   it('does nothing when dropped where it started', () => {
@@ -519,5 +527,51 @@ describe('card history', () => {
     store().restoreArchivedCard('a')
     await flushSaves()
     expect(activitySent()).toEqual([['a', 'archived', {}], ['a', 'restored', {}]])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Refreshing when the tab comes back
+// ---------------------------------------------------------------------------
+
+describe('refreshBoards', () => {
+  // The database as another device left it: card "a" moved to Doing, a new card "z".
+  function changedElsewhere() {
+    fakeDb.rows = {
+      boards: [{ id: 'board', title: 'Test board', created_at: '2026-01-01T00:00:00.000Z' }],
+      columns: [
+        { id: 'todo', board_id: 'board', title: 'To Do', order: 0, is_done: false, card_limit: null },
+        { id: 'doing', board_id: 'board', title: 'Doing', order: 1, is_done: false, card_limit: null },
+      ],
+      cards: [
+        { id: 'b', column_id: 'todo', title: 'Card b', order: 0, created_at: '2026-01-01T00:00:00.000Z' },
+        { id: 'a', column_id: 'doing', title: 'Card a', order: 0, created_at: '2026-01-01T00:00:00.000Z' },
+        { id: 'z', column_id: 'doing', title: 'Card z', order: 1, created_at: '2026-01-01T00:00:00.000Z' },
+      ],
+    }
+  }
+
+  it('shows changes made on another device', async () => {
+    changedElsewhere()
+    await store().refreshBoards()
+    expect(cardIds('todo')).toEqual(['b'])
+    expect(cardIds('doing')).toEqual(['a', 'z'])
+    expect(store().activeBoardId).toBe('board')
+  })
+
+  it('waits while a save is still in progress', async () => {
+    store().renameBoard('board', 'Renamed')
+    changedElsewhere()
+    await store().refreshBoards()
+    expect(board().title).toBe('Renamed')
+    expect(cardIds('todo')).toEqual(['a', 'b', 'c'])
+  })
+
+  it('waits while a delete can still be undone, so the card stays deleted on screen', async () => {
+    store().deleteCard('a')
+    await flushSaves()
+    changedElsewhere()
+    await store().refreshBoards()
+    expect(cardIds('doing')).toEqual(['d', 'e'])
   })
 })

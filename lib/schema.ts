@@ -34,6 +34,14 @@ export const REQUIRED_COLUMNS: Record<Table, readonly string[]> = {
   card_activity: [...LOADED_COLUMNS.card_activity, ...WRITE_ONLY_COLUMNS.card_activity],
 }
 
+// Database functions the app calls, each with arguments that change nothing
+// (empty lists), so the pre-deploy check can call them safely to see they exist.
+const NO_ID = '00000000-0000-0000-0000-000000000000'
+export const REQUIRED_FUNCTIONS: Record<string, Record<string, unknown>> = {
+  set_card_positions: { p_column_id: NO_ID, p_card_ids: [] },
+  set_column_positions: { p_board_id: NO_ID, p_column_ids: [] },
+}
+
 /** The column list for a Supabase `.select()` that loads a table. */
 export function selectColumns(table: Table): string {
   return LOADED_COLUMNS[table].join(', ')

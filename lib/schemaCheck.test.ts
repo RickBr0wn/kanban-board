@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkColumn, checkSchema } from './schemaCheck'
+import { checkColumn, checkFunction, checkSchema } from './schemaCheck'
 
 // A stand-in for Supabase: answers each column request from a fixed set of
 // tables and columns, the way PostgREST does.
@@ -78,5 +78,34 @@ describe('checkSchema', () => {
     expect(results.filter((r) => r.status === 'missing').map((r) => `${r.table}.${r.column}`)).toEqual([
       'columns.card_limit', 'cards.checklist', 'cards.archived_at', 'card_activity.id',
     ])
+  })
+})
+
+describe('checkFunction', () => {
+  const answer = (status: number, body: unknown) =>
+    (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
+
+  it('reports a function that runs as present', async () => {
+    const ok = (async () => new Response(null, { status: 204 })) as unknown as typeof fetch
+    expect((await checkFunction(URL_, 'key', 'set_card_positions', {}, ok)).status).toBe('present')
+  })
+
+  it('reports a function the database lacks as missing', async () => {
+    const result = await checkFunction(URL_, 'key', 'set_card_positions', {}, answer(404, { code: 'PGRST202' }))
+    expect(result).toEqual({ table: 'function', column: 'set_card_positions', status: 'missing' })
+  })
+
+  it('counts "permission denied" as present: the function is there', async () => {
+    expect((await checkFunction(URL_, 'key', 'f', {}, answer(401, { code: '42501' }))).status).toBe('present')
+  })
+
+  it('calls the function with the given arguments', async () => {
+    let sent: { url: string; body: unknown } | null = null
+    const spy = (async (url: string, init: RequestInit) => {
+      sent = { url, body: JSON.parse(String(init.body)) }
+      return new Response(null, { status: 204 })
+    }) as unknown as typeof fetch
+    await checkFunction(URL_, 'key', 'set_card_positions', { p_card_ids: [] }, spy)
+    expect(sent).toEqual({ url: `${URL_}/rest/v1/rpc/set_card_positions`, body: { p_card_ids: [] } })
   })
 })
