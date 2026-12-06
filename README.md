@@ -14,6 +14,7 @@ The public home page is at `/`, and the board itself at `/board`.
 - **Drag and drop:** reorder cards, move them between columns, and reorder columns.
 - **Rich cards:** Markdown descriptions, due dates, priorities (Low, Medium, High, Critical), colour labels and checklists with progress shown on the card.
 - **Archive:** hide finished cards from the board without deleting them, one at a time or a whole done column at once, then restore or delete them later.
+- **Activity:** each card keeps a history of when it was created, moved between columns, edited, archived and restored, shown newest first in the card.
 - **Card limits:** give a column a maximum number of cards. Its count turns amber when full and red when over.
 - **Search and filter:** find cards by text, label or priority.
 - **Keyboard shortcuts:** press `?` in the app to see them all.

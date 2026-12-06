@@ -7,6 +7,7 @@ import type { Card, ChecklistItem, Priority, LabelColor } from '@/lib/data'
 import { LABEL_BG, LABEL_COLORS, PRIORITY_BADGE, PRIORITY_OPTIONS } from '@/lib/colors'
 import { cleanChecklist } from '@/lib/checklist'
 import { ChecklistEditor } from './ChecklistEditor'
+import { CardActivity } from './CardActivity'
 
 function formatDateForInput(iso: string): string {
   return iso.slice(0, 10)
@@ -191,6 +192,8 @@ export function CardModal(props: CardModalProps) {
               />
             )}
           </div>
+
+          {isEdit && <CardActivity card={props.card} />}
         </div>
 
         {/* Footer */}

@@ -66,16 +66,17 @@ describe('checkColumn', () => {
 })
 
 describe('checkSchema', () => {
-  it('lists every missing column, not just the first', async () => {
+  it('lists every missing column, not just the first, including a whole missing table', async () => {
     const supabase = fakeSupabase({ boards: ['id'], columns: ['id'], cards: ['id', 'title'] })
     const results = await checkSchema(URL_, 'key', {
       boards: ['id'],
       columns: ['id', 'card_limit'],
       cards: ['id', 'checklist', 'archived_at'],
+      card_activity: ['id'],
     }, supabase)
 
     expect(results.filter((r) => r.status === 'missing').map((r) => `${r.table}.${r.column}`)).toEqual([
-      'columns.card_limit', 'cards.checklist', 'cards.archived_at',
+      'columns.card_limit', 'cards.checklist', 'cards.archived_at', 'card_activity.id',
     ])
   })
 })

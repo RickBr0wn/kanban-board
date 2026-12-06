@@ -13,6 +13,7 @@ export const LOADED_COLUMNS = {
     'id', 'column_id', 'title', 'description', 'due_date', 'priority', 'labels',
     'checklist', 'order', 'created_at', 'archived_at',
   ],
+  card_activity: ['id', 'card_id', 'kind', 'details', 'created_at'],
 } as const
 
 // Columns the app writes but never loads back.
@@ -20,6 +21,7 @@ const WRITE_ONLY_COLUMNS = {
   boards: ['user_id'],
   columns: [],
   cards: [],
+  card_activity: [],
 } as const
 
 export type Table = keyof typeof LOADED_COLUMNS
@@ -29,6 +31,7 @@ export const REQUIRED_COLUMNS: Record<Table, readonly string[]> = {
   boards: [...LOADED_COLUMNS.boards, ...WRITE_ONLY_COLUMNS.boards],
   columns: [...LOADED_COLUMNS.columns, ...WRITE_ONLY_COLUMNS.columns],
   cards: [...LOADED_COLUMNS.cards, ...WRITE_ONLY_COLUMNS.cards],
+  card_activity: [...LOADED_COLUMNS.card_activity, ...WRITE_ONLY_COLUMNS.card_activity],
 }
 
 /** The column list for a Supabase `.select()` that loads a table. */
