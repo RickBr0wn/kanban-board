@@ -71,6 +71,17 @@ export function KanbanCard({
         {...attributes}
         {...listeners}
         onClick={() => setModalOpen(true)}
+        onKeyDown={(e) => {
+          // Keep the drag library's own key handling (Space picks the card up).
+          listeners?.onKeyDown?.(e)
+          // Enter opens the card, but not while it is being dragged, when
+          // Enter means "drop it here". Only for the card itself, not a
+          // checkbox or button inside it.
+          if (e.key === 'Enter' && !isDragging && e.target === e.currentTarget) {
+            e.preventDefault()
+            setModalOpen(true)
+          }
+        }}
       >
         {/* Label bars */}
         {card.labels && card.labels.length > 0 && (
