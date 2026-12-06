@@ -75,7 +75,7 @@ describe('exportFileName', () => {
   })
 
   it('uses a general name for several boards', () => {
-    expect(exportFileName([board, board], now)).toBe('kanban-boards-2026-12-05.json')
+    expect(exportFileName([board, board], now)).toBe('kanso-boards-2026-12-05.json')
   })
 
   it('falls back to "board" when the title has no usable characters', () => {

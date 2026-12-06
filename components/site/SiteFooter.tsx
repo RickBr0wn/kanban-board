@@ -14,7 +14,7 @@ export function SiteFooter() {
         <nav aria-label="Footer" className="flex gap-6">
           <Link href="/privacy" className={linkClass}>Privacy</Link>
           <Link href="/terms" className={linkClass}>Terms</Link>
-          <a href="https://github.com/RickBr0wn/kanban-board" className={linkClass}>Source on GitHub</a>
+          <a href="https://github.com/RickBr0wn/kanso" className={linkClass}>Source on GitHub</a>
         </nav>
       </div>
     </footer>
