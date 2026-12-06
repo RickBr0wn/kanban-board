@@ -68,6 +68,15 @@ export function KanbanBoard() {
     useBoardStore.getState().loadUserData()
   }, [])
 
+  // Coming back to the tab: pick up anything changed on another device or tab.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState === 'visible') useBoardStore.getState().refreshBoards()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+
   function handleAddBoard() {
     setRenamingBoardId(addBoard('New Board'))
   }

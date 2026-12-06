@@ -7,7 +7,7 @@
 // site the moment the code that needed it was deployed. Now the deploy fails
 // instead, and the site that's already live keeps working.
 
-import { REQUIRED_COLUMNS } from '../lib/schema.ts'
+import { REQUIRED_COLUMNS, REQUIRED_FUNCTIONS } from '../lib/schema.ts'
 import { checkSchema } from '../lib/schemaCheck.ts'
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -21,12 +21,12 @@ if (!url || !key) {
   process.exit(1)
 }
 
-const results = await checkSchema(url, key, REQUIRED_COLUMNS)
+const results = await checkSchema(url, key, REQUIRED_COLUMNS, fetch, REQUIRED_FUNCTIONS)
 const missing = results.filter((r) => r.status === 'missing')
 const unknown = results.filter((r) => r.status === 'unknown')
 
 if (missing.length > 0) {
-  console.error('Schema check failed: the database is missing columns the app needs:\n')
+  console.error('Schema check failed: the database is missing columns or functions the app needs:\n')
   for (const r of missing) console.error(`  - ${r.table}.${r.column}`)
   console.error(
     '\nFind the migration in supabase/migrations/ that adds each one, run it in the\n' +
@@ -42,4 +42,4 @@ if (unknown.length > 0) {
   process.exit(1)
 }
 
-console.log(`Schema check passed: all ${results.length} columns the app needs exist.`)
+console.log(`Schema check passed: all ${results.length} columns and functions the app needs exist.`)

@@ -20,6 +20,12 @@ type BoardStore = {
   userId: string | null
   setActiveBoard: (id: string) => void
   loadUserData: () => Promise<void>
+  /**
+   * Quietly reloads the boards, keeping the one on screen, so changes made on
+   * another device or tab show up. Skipped while a save or a delete is still
+   * in progress, since the reload could undo it on screen.
+   */
+  refreshBoards: () => Promise<void>
   /** Resolves to true once signed out, false if signing out failed. */
   signOut: () => Promise<boolean>
   addBoard: (title: string) => string
@@ -109,6 +115,18 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   // just this change (used when other changes may have happened since).
   // Resolves to true once the change is saved.
   async function save(failureMessage: string, rollback: Snapshot | (() => void), requests: DbRequest[]): Promise<boolean> {
+    savesInFlight++
+    try {
+      return await runSave(failureMessage, rollback, requests)
+    } finally {
+      savesInFlight--
+    }
+  }
+
+  // Saves started but not finished. A refresh waits until there are none.
+  let savesInFlight = 0
+
+  async function runSave(failureMessage: string, rollback: Snapshot | (() => void), requests: DbRequest[]): Promise<boolean> {
     const undoChange = () => (typeof rollback === 'function' ? rollback() : set(rollback))
 
     // With no connection, the requests would hang for about 30 seconds before
@@ -186,6 +204,84 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     toastId = showToast(options.message, { kind: 'info', action: { label: 'Undo', onClick: undo } })
   }
 
+  // Loads every board of the signed-in user, with its columns and cards.
+  // Resolves to null if anything failed to load.
+  async function fetchBoards(): Promise<Board[] | null> {
+    const supabase = db()
+    const loadFailed = (err: unknown) => {
+      console.error("Couldn't load your boards", err)
+      return null
+    }
+
+    const { data: boardsData, error: boardsError } = await supabase
+      .from('boards')
+      .select(selectColumns('boards'))
+      .order('created_at', { ascending: true })
+      .overrideTypes<BoardRow[], { merge: false }>()
+
+    if (boardsError || !boardsData) return loadFailed(boardsError)
+
+    const boardIds = boardsData.map((b) => b.id)
+    let columnsData: ColumnRow[] = []
+    let cardsData: CardRow[] = []
+
+    if (boardIds.length > 0) {
+      const { data: cols, error: colsError } = await supabase
+        .from('columns')
+        .select(selectColumns('columns'))
+        .in('board_id', boardIds)
+        .order('order', { ascending: true })
+        .overrideTypes<ColumnRow[], { merge: false }>()
+      if (colsError) return loadFailed(colsError)
+      columnsData = cols ?? []
+
+      const columnIds = columnsData.map((c) => c.id)
+      if (columnIds.length > 0) {
+        const { data: cards, error: cardsError } = await supabase
+          .from('cards')
+          .select(selectColumns('cards'))
+          .in('column_id', columnIds)
+          .order('order', { ascending: true })
+          .overrideTypes<CardRow[], { merge: false }>()
+        if (cardsError) return loadFailed(cardsError)
+        cardsData = cards ?? []
+      }
+    }
+
+    return boardsData.map((b) => ({
+      id: b.id,
+      title: b.title,
+      createdAt: b.created_at,
+      columns: columnsData
+        .filter((c) => c.board_id === b.id)
+        .map((c) => ({
+          id: c.id,
+          boardId: c.board_id,
+          title: c.title,
+          order: c.order,
+          isDone: c.is_done,
+          cardLimit: c.card_limit ?? undefined,
+          ...splitArchived(
+            cardsData
+              .filter((card) => card.column_id === c.id)
+              .map((card) => ({
+                id: card.id,
+                columnId: card.column_id,
+                title: card.title,
+                description: card.description ?? undefined,
+                dueDate: card.due_date ?? undefined,
+                priority: (card.priority as Priority) ?? undefined,
+                labels: (card.labels as LabelColor[]) ?? undefined,
+                checklist: checklistFromRow(card.checklist),
+                order: card.order,
+                createdAt: card.created_at,
+                ...(card.archived_at && { archivedAt: card.archived_at }),
+              }))
+          ),
+        })),
+    }))
+  }
+
   return {
     boards: [],
     activeBoardId: null,
@@ -196,93 +292,36 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
 
     loadUserData: async () => {
       set({ isLoading: true })
-      const supabase = db()
-
-      const { data: { user } } = await supabase.auth.getUser()
+      const { data: { user } } = await db().auth.getUser()
       if (!user) {
         set({ isLoading: false })
         return
       }
       set({ userId: user.id })
 
-      const loadFailed = (err: unknown) => {
-        console.error("Couldn't load your boards", err)
+      const boards = await fetchBoards()
+      if (!boards) {
         showToast("Couldn't load your boards. Try refreshing the page.")
         set({ isLoading: false })
+        return
       }
-
-      const { data: boardsData, error: boardsError } = await supabase
-        .from('boards')
-        .select(selectColumns('boards'))
-        .order('created_at', { ascending: true })
-        .overrideTypes<BoardRow[], { merge: false }>()
-
-      if (boardsError || !boardsData) return loadFailed(boardsError)
-
-      const boardIds = boardsData.map((b) => b.id)
-      let columnsData: ColumnRow[] = []
-      let cardsData: CardRow[] = []
-
-      if (boardIds.length > 0) {
-        const { data: cols, error: colsError } = await supabase
-          .from('columns')
-          .select(selectColumns('columns'))
-          .in('board_id', boardIds)
-          .order('order', { ascending: true })
-          .overrideTypes<ColumnRow[], { merge: false }>()
-        if (colsError) return loadFailed(colsError)
-        columnsData = cols ?? []
-
-        const columnIds = columnsData.map((c) => c.id)
-        if (columnIds.length > 0) {
-          const { data: cards, error: cardsError } = await supabase
-            .from('cards')
-            .select(selectColumns('cards'))
-            .in('column_id', columnIds)
-            .order('order', { ascending: true })
-            .overrideTypes<CardRow[], { merge: false }>()
-          if (cardsError) return loadFailed(cardsError)
-          cardsData = cards ?? []
-        }
-      }
-
-      const boards: Board[] = boardsData.map((b) => ({
-        id: b.id,
-        title: b.title,
-        createdAt: b.created_at,
-        columns: columnsData
-          .filter((c) => c.board_id === b.id)
-          .map((c) => ({
-            id: c.id,
-            boardId: c.board_id,
-            title: c.title,
-            order: c.order,
-            isDone: c.is_done,
-            cardLimit: c.card_limit ?? undefined,
-            ...splitArchived(
-              cardsData
-                .filter((card) => card.column_id === c.id)
-                .map((card) => ({
-                  id: card.id,
-                  columnId: card.column_id,
-                  title: card.title,
-                  description: card.description ?? undefined,
-                  dueDate: card.due_date ?? undefined,
-                  priority: (card.priority as Priority) ?? undefined,
-                  labels: (card.labels as LabelColor[]) ?? undefined,
-                  checklist: checklistFromRow(card.checklist),
-                  order: card.order,
-                  createdAt: card.created_at,
-                  ...(card.archived_at && { archivedAt: card.archived_at }),
-                }))
-            ),
-          })),
-      }))
-
       set({
         boards,
         activeBoardId: boards.length > 0 ? boards[0].id : null,
         isLoading: false,
+      })
+    },
+
+    refreshBoards: async () => {
+      const busy = () => get().isLoading || !get().userId || savesInFlight > 0 || pendingDeletes.size > 0
+      if (busy() || isOffline()) return
+      const boards = await fetchBoards()
+      // Something may have changed on screen while the boards were loading.
+      if (!boards || busy()) return
+      const activeBoardId = get().activeBoardId
+      set({
+        boards,
+        activeBoardId: boards.some((b) => b.id === activeBoardId) ? activeBoardId : (boards[0]?.id ?? null),
       })
     },
 
@@ -714,8 +753,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       }))
       set({ boards })
 
-      // Rewrite the order of every card in the affected columns. The moved card's
-      // new column_id is included in this upsert, so one request per column is enough.
+      // Rewrite the order of every card in the affected columns, one request per
+      // column. The function also sets the moved card's new column, and only
+      // updates cards that still exist: it never brings back one deleted elsewhere.
       const affected = boards
         .flatMap((b) => b.columns)
         .filter((c) => c.id === toColumnId || c.id === fromColumn.id)
@@ -724,15 +764,7 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       const moved: NewActivity | null =
         fromColumn.id !== toColumnId ? { kind: 'moved', from: fromColumn.title, to: toColumn.title } : null
       save("Couldn't move the card.", before, affected.map((c) =>
-        supabase.from('cards').upsert(
-          c.cards.map((card, i) => ({
-            id: card.id,
-            column_id: card.columnId,
-            order: i,
-            title: card.title,
-            created_at: card.createdAt,
-          }))
-        )
+        supabase.rpc('set_card_positions', { p_column_id: c.id, p_card_ids: c.cards.map((card) => card.id) })
       )).then((saved) => {
         if (saved && moved) logActivity([cardId], moved)
       })
@@ -749,13 +781,10 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       set((state) => ({
         boards: state.boards.map((b) => (b.id === boardId ? { ...b, columns: reordered } : b)),
       }))
-      // One request that rewrites every column's position. An upsert needs the
-      // required fields (board_id, title) in case it has to insert, but every
-      // row here already exists, so it only ever updates.
+      // One request that rewrites every column's position. It only updates
+      // columns that still exist, so it never brings back one deleted elsewhere.
       save("Couldn't reorder the columns.", before, [
-        db().from('columns').upsert(
-          reordered.map((col, i) => ({ id: col.id, board_id: col.boardId, title: col.title, order: i }))
-        ),
+        db().rpc('set_column_positions', { p_board_id: boardId, p_column_ids: reordered.map((col) => col.id) }),
       ])
     },
 
