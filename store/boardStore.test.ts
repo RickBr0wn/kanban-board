@@ -23,6 +23,8 @@ const fakeDb = vi.hoisted(() => ({
   requests: [] as RecordedRequest[],
   sent: [] as RecordedRequest[],
   nextError: null as unknown,
+  /** Tables whose requests fail even when nextError is null. */
+  failingTables: new Set<string>(),
   signedOut: false,
 }))
 
@@ -37,7 +39,8 @@ vi.mock('@/lib/supabase/client', () => {
       },
       then(resolve: (r: { error: unknown }) => unknown) {
         fakeDb.sent.push(recorded)
-        return Promise.resolve({ error: fakeDb.nextError }).then(resolve)
+        const error = fakeDb.nextError ?? (fakeDb.failingTables.has(table) ? new Error(`${table} failed`) : null)
+        return Promise.resolve({ error }).then(resolve)
       },
     }
     return builder
@@ -128,6 +131,7 @@ beforeEach(() => {
   fakeDb.requests = []
   fakeDb.sent = []
   fakeDb.nextError = null
+  fakeDb.failingTables = new Set()
   fakeDb.signedOut = false
   useBoardStore.setState({ boards: [makeBoard()], activeBoardId: 'board', userId: 'user', isLoading: false })
   useToastStore.setState({ toasts: [] })
@@ -454,5 +458,66 @@ describe('deleting with undo', () => {
     await store().signOut()
     expect(deletes()).toHaveLength(1)
     expect(fakeDb.signedOut).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Card history (issue #45)
+// ---------------------------------------------------------------------------
+
+/** The history rows sent to the database, as [card_id, kind, details]. */
+function activitySent() {
+  return fakeDb.sent
+    .filter((r) => r.table === 'card_activity')
+    .flatMap((r) => r.payload as { card_id: string; kind: string; details: unknown }[])
+    .map((row) => [row.card_id, row.kind, row.details])
+}
+
+describe('card history', () => {
+  it('records a move to another column, with the column names', async () => {
+    store().moveCard('b', 'doing', 0)
+    await flushSaves()
+    expect(activitySent()).toEqual([['b', 'moved', { from: 'To Do', to: 'Doing' }]])
+  })
+
+  it('does not record a new position in the same column', async () => {
+    store().moveCard('a', 'todo', 2)
+    await flushSaves()
+    expect(activitySent()).toEqual([])
+  })
+
+  it('records nothing when the change itself fails to save', async () => {
+    fakeDb.nextError = new Error('down')
+    store().moveCard('b', 'doing', 0)
+    await flushSaves()
+    expect(activitySent()).toEqual([])
+  })
+
+  it('keeps the change when only the history fails to save', async () => {
+    fakeDb.failingTables.add('card_activity')
+    store().moveCard('b', 'doing', 0)
+    await flushSaves()
+    expect(cardIds('doing')).toEqual(['b', 'd', 'e'])
+    expect(useToastStore.getState().toasts).toEqual([])
+  })
+
+  it('records which fields an edit changed', async () => {
+    store().updateCard('a', { title: 'Renamed', priority: 'high' })
+    await flushSaves()
+    expect(activitySent()).toEqual([['a', 'edited', { fields: ['title', 'priority'] }]])
+  })
+
+  it('records nothing for a Save that changed nothing', async () => {
+    store().updateCard('a', { title: 'Card a', description: undefined })
+    await flushSaves()
+    expect(activitySent()).toEqual([])
+  })
+
+  it('records an archive, and a restore from the archive', async () => {
+    store().archiveCard('a')
+    await flushSaves()
+    store().restoreArchivedCard('a')
+    await flushSaves()
+    expect(activitySent()).toEqual([['a', 'archived', {}], ['a', 'restored', {}]])
   })
 })

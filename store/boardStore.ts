@@ -11,6 +11,7 @@ import {
 } from '@/lib/archive'
 import type { Board, Column, Card, ChecklistItem, Priority, LabelColor } from '@/lib/data'
 import { selectColumns } from '@/lib/schema'
+import { activityFromRow, activityToRow, describeEdit, type ActivityEntry, type ActivityRow, type NewActivity } from '@/lib/activity'
 
 type BoardStore = {
   boards: Board[]
@@ -39,6 +40,8 @@ type BoardStore = {
   deleteArchivedCard: (cardId: string) => void
   moveCard: (cardId: string, toColumnId: string, toIndex: number) => void
   moveColumn: (boardId: string, columnId: string, toIndex: number) => void
+  /** A card's saved history, or null if it couldn't be loaded. */
+  loadActivity: (cardId: string) => Promise<ActivityEntry[] | null>
 }
 
 // Rows as they come back from Supabase. These mirror the column lists in
@@ -104,7 +107,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
   // If any of them fails, puts the screen back and tells the user. `rollback`
   // is either the state from before the change, or a function that undoes
   // just this change (used when other changes may have happened since).
-  async function save(failureMessage: string, rollback: Snapshot | (() => void), requests: DbRequest[]) {
+  // Resolves to true once the change is saved.
+  async function save(failureMessage: string, rollback: Snapshot | (() => void), requests: DbRequest[]): Promise<boolean> {
     const undoChange = () => (typeof rollback === 'function' ? rollback() : set(rollback))
 
     // With no connection, the requests would hang for about 30 seconds before
@@ -113,19 +117,33 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
     if (isOffline()) {
       undoChange()
       showToast(OFFLINE_SAVE_MESSAGE)
-      return
+      return false
     }
 
     try {
       const results = await Promise.all(requests)
       const failed = results.find((r) => r.error)
-      if (!failed) return
+      if (!failed) return true
       console.error(failureMessage, failed.error)
     } catch (err) {
       console.error(failureMessage, err)
     }
     undoChange()
     showToast(failureMessage)
+    return false
+  }
+
+  // Adds events to cards' histories (issue #45). Called only once the change
+  // itself has saved, and kept apart from `save`: a history that fails to
+  // save is logged and skipped, never a reason to undo the user's change.
+  async function logActivity(cardIds: string[], activity: NewActivity) {
+    if (cardIds.length === 0) return
+    try {
+      const { error } = await db().from('card_activity').insert(cardIds.map((id) => activityToRow(id, activity)))
+      if (error) console.error("Couldn't save the card's history", error)
+    } catch (err) {
+      console.error("Couldn't save the card's history", err)
+    }
   }
 
   // Deletes waiting for their undo window to end, so sign-out can finish them.
@@ -525,6 +543,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
 
     updateCard: (cardId, updates) => {
       const before = snapshot()
+      const original = before.boards.flatMap((b) => b.columns).flatMap((c) => c.cards).find((k) => k.id === cardId)
+      const edit = original && describeEdit(original, updates)
       set((state) => ({
         boards: state.boards.map((b) => ({
           ...b,
@@ -536,7 +556,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       }))
       save("Couldn't save your changes to the card.", before, [
         db().from('cards').update(cardUpdateToRow(updates)).eq('id', cardId),
-      ])
+      ]).then((saved) => {
+        if (saved && edit) logActivity([cardId], edit)
+      })
     },
 
     deleteCard: (cardId) => {
@@ -578,7 +600,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       set({ boards })
       save("Couldn't archive the card.", before, [
         db().from('cards').update({ archived_at: archivedAt }).eq('id', cardId),
-      ])
+      ]).then((saved) => {
+        if (saved) logActivity([cardId], { kind: 'archived' })
+      })
 
       // Undo puts the card back exactly where it was, keeping its position.
       const undo = () => {
@@ -589,7 +613,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         set({ boards: restored })
         save("Couldn't undo the archive.", beforeUndo, [
           db().from('cards').update({ archived_at: null }).eq('id', cardId),
-        ])
+        ]).then((saved) => {
+          if (saved) logActivity([cardId], { kind: 'restored' })
+        })
       }
       showToast(`Archived card “${original.title}”`, { kind: 'info', action: { label: 'Undo', onClick: undo } })
     },
@@ -606,7 +632,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       // one just added in another tab).
       save("Couldn't archive the cards.", before, [
         db().from('cards').update({ archived_at: archivedAt }).in('id', ids),
-      ])
+      ]).then((saved) => {
+        if (saved) logActivity(ids, { kind: 'archived' })
+      })
 
       const undo = () => {
         const restored = unarchiveColumnInBoards(get().boards, columnId, result.archived)
@@ -619,7 +647,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         set({ boards: restored })
         save("Couldn't undo the archive.", beforeUndo, [
           db().from('cards').update({ archived_at: null }).in('id', backIds),
-        ])
+        ]).then((saved) => {
+          if (saved) logActivity(backIds, { kind: 'restored' })
+        })
       }
       const count = ids.length
       showToast(`Archived ${count} card${count === 1 ? '' : 's'} from “${column.title}”`, {
@@ -635,7 +665,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
       set({ boards: result.boards })
       save("Couldn't restore the card.", before, [
         db().from('cards').update({ archived_at: null, order: result.order }).eq('id', cardId),
-      ])
+      ]).then((saved) => {
+        if (saved) logActivity([cardId], { kind: 'restored' })
+      })
     },
 
     deleteArchivedCard: (cardId) => {
@@ -665,7 +697,8 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         .flatMap((b) => b.columns)
         .find((c) => c.cards.some((card) => card.id === cardId))
       const movedCard = fromColumn?.cards.find((card) => card.id === cardId)
-      if (!fromColumn || !movedCard) return
+      const toColumn = before.boards.flatMap((b) => b.columns).find((c) => c.id === toColumnId)
+      if (!fromColumn || !movedCard || !toColumn) return
 
       const updatedCard = { ...movedCard, columnId: toColumnId }
       const boards = before.boards.map((b) => ({
@@ -687,6 +720,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
         .flatMap((b) => b.columns)
         .filter((c) => c.id === toColumnId || c.id === fromColumn.id)
       const supabase = db()
+      // Only a move to another column goes in the history, not a new position in the same one.
+      const moved: NewActivity | null =
+        fromColumn.id !== toColumnId ? { kind: 'moved', from: fromColumn.title, to: toColumn.title } : null
       save("Couldn't move the card.", before, affected.map((c) =>
         supabase.from('cards').upsert(
           c.cards.map((card, i) => ({
@@ -697,7 +733,9 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
             created_at: card.createdAt,
           }))
         )
-      ))
+      )).then((saved) => {
+        if (saved && moved) logActivity([cardId], moved)
+      })
     },
 
     moveColumn: (boardId, columnId, toIndex) => {
@@ -719,6 +757,22 @@ export const useBoardStore = create<BoardStore>()((set, get) => {
           reordered.map((col, i) => ({ id: col.id, board_id: col.boardId, title: col.title, order: i }))
         ),
       ])
+    },
+
+    loadActivity: async (cardId) => {
+      try {
+        const { data, error } = await db()
+          .from('card_activity')
+          .select(selectColumns('card_activity'))
+          .eq('card_id', cardId)
+          .order('created_at', { ascending: false })
+          .overrideTypes<ActivityRow[], { merge: false }>()
+        if (error || !data) throw error
+        return data.map(activityFromRow).filter((e): e is ActivityEntry => e !== null)
+      } catch (err) {
+        console.error("Couldn't load the card's history", err)
+        return null
+      }
     },
   }
 })

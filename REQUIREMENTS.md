@@ -2,8 +2,8 @@
 
 **Author:** Richard Brown  
 **Created:** 2026-04-30  
-**Status:** In progress (Phases 1 to 4 done except the card activity log)  
-**Last updated:** 2026-12-05
+**Status:** Phases 1 to 4 done  
+**Last updated:** 2026-12-06
 
 ---
 
@@ -60,7 +60,7 @@ A personal Kanban board web application for managing tasks and projects. Built i
 ### Phase 4 — Polish
 
 - [x] Board-level search / filter by label or text
-- [ ] Card activity log (created, moved, edited) ([#45](https://github.com/RickBr0wn/kanso/issues/45))
+- [x] Card activity log (created, moved, edited) ([#45](https://github.com/RickBr0wn/kanso/issues/45))
 - [x] Card limits per column, with a warning when a column is full or over ([#14](https://github.com/RickBr0wn/kanso/issues/14))
 - [x] Archive and restore cards ([#11](https://github.com/RickBr0wn/kanso/issues/11))
 - [x] Keyboard shortcuts
