@@ -12,6 +12,8 @@ import { splitArchived } from './archive'
 // `version` says which shape the file has. If the shape ever changes, bump it
 // and teach `parseExportFile` to read the old one too.
 
+// The app's old name. Keep it: every backup already saved carries this label,
+// and import refuses a file without it.
 export const EXPORT_FORMAT = 'kanban-board'
 export const EXPORT_VERSION = 1
 
@@ -78,10 +80,10 @@ export function toExportFile(boards: Board[], now: Date): ExportFile {
   }
 }
 
-/** e.g. "work-2026-12-05.json" for one board, "kanban-boards-2026-12-05.json" for several. */
+/** e.g. "work-2026-12-05.json" for one board, "kanso-boards-2026-12-05.json" for several. */
 export function exportFileName(boards: Board[], now: Date): string {
   const date = now.toISOString().slice(0, 10)
-  if (boards.length !== 1) return `kanban-boards-${date}.json`
+  if (boards.length !== 1) return `kanso-boards-${date}.json`
   const slug = boards[0].title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')

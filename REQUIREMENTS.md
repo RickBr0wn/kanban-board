@@ -47,7 +47,7 @@ A personal Kanban board web application for managing tasks and projects. Built i
 - [x] Due dates on cards
 - [x] Priority labels (Low / Medium / High / Critical)
 - [x] Color-coded labels / tags
-- [x] Checklists (subtasks), with progress such as 3/5 on the card ([#12](https://github.com/RickBr0wn/kanban-board/issues/12))
+- [x] Checklists (subtasks), with progress such as 3/5 on the card ([#12](https://github.com/RickBr0wn/kanso/issues/12))
 
 ### Phase 3 — Persistence & Data
 
@@ -55,14 +55,14 @@ A personal Kanban board web application for managing tasks and projects. Built i
 - [x] Database storage (PostgreSQL via Supabase or similar)
 - [x] User authentication (sign in with GitHub / Google)
 - [x] Data scoped to logged-in user
-- [x] Export and import boards as JSON, as a simple backup ([#15](https://github.com/RickBr0wn/kanban-board/issues/15))
+- [x] Export and import boards as JSON, as a simple backup ([#15](https://github.com/RickBr0wn/kanso/issues/15))
 
 ### Phase 4 — Polish
 
 - [x] Board-level search / filter by label or text
-- [ ] Card activity log (created, moved, edited) ([#45](https://github.com/RickBr0wn/kanban-board/issues/45))
-- [x] Card limits per column, with a warning when a column is full or over ([#14](https://github.com/RickBr0wn/kanban-board/issues/14))
-- [x] Archive and restore cards ([#11](https://github.com/RickBr0wn/kanban-board/issues/11))
+- [ ] Card activity log (created, moved, edited) ([#45](https://github.com/RickBr0wn/kanso/issues/45))
+- [x] Card limits per column, with a warning when a column is full or over ([#14](https://github.com/RickBr0wn/kanso/issues/14))
+- [x] Archive and restore cards ([#11](https://github.com/RickBr0wn/kanso/issues/11))
 - [x] Keyboard shortcuts
 - [x] Light mode toggle (dark is the permanent default)
 - [x] Public home page with Kanso branding, privacy policy and terms of use; the board moves to `/board`
@@ -150,7 +150,7 @@ Card
 | M8        | Polish: search, keyboard shortcuts, light mode toggle    | Done   |
 | M9        | Deployed to Vercel                                       | Done   |
 
-Remaining work is tracked in the [GitHub issues](https://github.com/RickBr0wn/kanban-board/issues).
+Remaining work is tracked in the [GitHub issues](https://github.com/RickBr0wn/kanso/issues).
 
 ---
 
@@ -168,4 +168,4 @@ Remaining work is tracked in the [GitHub issues](https://github.com/RickBr0wn/ka
 - [x] Should the app support multiple boards, or just one? **Multiple, shown as tabs above the board.**
 - [x] What drag-and-drop behaviour is expected when reordering columns? **Drag a column by its handle to move it left or right. Cards keep their order inside it.**
 - [ ] Should cards have file attachments eventually?
-- [x] How does the app know a card is finished, so it stops showing as overdue? **A column can be marked as done, and cards in it are never flagged as overdue ([#13](https://github.com/RickBr0wn/kanban-board/issues/13)).**
+- [x] How does the app know a card is finished, so it stops showing as overdue? **A column can be marked as done, and cards in it are never flagged as overdue ([#13](https://github.com/RickBr0wn/kanso/issues/13)).**

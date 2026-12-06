@@ -4,7 +4,7 @@ A calm Kanban board for one person. Sign in with GitHub or Google, and your boar
 
 The public home page is at `/`, and the board itself at `/board`.
 
-**Live site:** [kanban-board-rb26.vercel.app](https://kanban-board-rb26.vercel.app)
+**Live site:** [kanso-rb26.vercel.app](https://kanso-rb26.vercel.app)
 
 ![The board in dark mode](docs/images/board-dark.png)
 
@@ -46,8 +46,8 @@ The public home page is at `/`, and the board itself at `/board`.
 ### 1. Install
 
 ```bash
-git clone https://github.com/RickBr0wn/kanban-board.git
-cd kanban-board
+git clone https://github.com/RickBr0wn/kanso.git
+cd kanso
 npm install
 ```
 
@@ -145,7 +145,7 @@ Tests sit next to the code they test, as `*.test.ts`.
 
 ## Roadmap
 
-See [REQUIREMENTS.md](./REQUIREMENTS.md) for the full feature plan, and the [issues](https://github.com/RickBr0wn/kanban-board/issues) for what is being worked on.
+See [REQUIREMENTS.md](./REQUIREMENTS.md) for the full feature plan, and the [issues](https://github.com/RickBr0wn/kanso/issues) for what is being worked on.
 
 ## License
 
